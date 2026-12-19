@@ -66,7 +66,9 @@ export class UserService {
   }
 
   updateUser(id: number, data: Partial<AppUser>): Observable<any> {
-    const { password, ...payload } = data;
+    const { password, ...rest } = data;
+    // Só envia a senha quando o usuário digitou uma nova
+    const payload = password ? { ...rest, password } : rest;
     return this.http.put(`${this.API_URL}/users/${id}`, payload).pipe(
       catchError(error => {
         console.error('❌ Erro ao atualizar usuário:', error);

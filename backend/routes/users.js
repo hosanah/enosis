@@ -102,7 +102,16 @@ router.put('/:id', async (req, res, next) => {
   try {
     const { username, email, password, fullName, is_active } = req.body;
     if (password) {
-      return next(new ApiError(400, 'Senha não pode ser alterada por este endpoint', 'PASSWORD_EDIT_FORBIDDEN'));
+      const strongPassword = /^(?=.*[A-Z])(?=.*[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?]).{8,}$/;
+      if (!strongPassword.test(password)) {
+        return next(
+          new ApiError(
+            400,
+            'Senha deve ter pelo menos 8 caracteres, incluir letra maiúscula e caractere especial',
+            'WEAK_PASSWORD'
+          )
+        );
+      }
     }
     const db = getAuthDb();
     db.get('SELECT id FROM users WHERE id = ?', [req.params.id], async (err, user) => {
@@ -118,6 +127,7 @@ router.put('/:id', async (req, res, next) => {
       if (username) { fields.push('username = ?'); values.push(username); }
       if (email) { fields.push('email = ?'); values.push(email); }
       if (fullName) { fields.push('full_name = ?'); values.push(fullName); }
+      if (password) { fields.push('password = ?'); values.push(await bcrypt.hash(password, 12)); }
       if (typeof is_active !== 'undefined') {
         const isActiveInt = (is_active === true || is_active === 'true' || is_active === 1 || is_active === '1') ? 1 : 0;
         fields.push('is_active = ?');
