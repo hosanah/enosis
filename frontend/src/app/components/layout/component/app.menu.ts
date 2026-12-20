@@ -29,6 +29,7 @@ export class AppMenu {
         items: [
           { label: 'Reserva Natal', icon: 'pi pi-fw pi-gift', routerLink: ['/reserva-natal'] },
           { label: 'Reserva Ano Novo', icon: 'pi pi-fw pi-calendar', routerLink: ['/reserva-ano-novo'] },
+          { label: 'Mapa de Mesas', icon: 'pi pi-fw pi-map', url: '/mapa-mesas', target: '_blank' },
           { label: 'WhatsApp', icon: 'pi pi-fw pi-whatsapp', routerLink: ['/whatsapp'] },
           { label: 'Diretrizes', icon: 'pi pi-fw pi-cog', routerLink: ['/diretrizes'] },
           { label: 'Relatórios', icon: 'pi pi-fw pi-file', routerLink: ['/relatorios'] }
