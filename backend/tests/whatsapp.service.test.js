@@ -20,6 +20,17 @@ test('completa 55 apenas para número brasileiro sem DDI', () => {
   assert.equal(normalizePhone('5581999991234'), '5581999991234');
 });
 
+test('envio não acrescenta 55 a número já normalizado com DDI de 1 dígito', async () => {
+  const telefone = normalizePhone('+12487590437');
+  assert.equal(telefone, '12487590437');
+  let body;
+  await sendEvolutionMessage({ baseUrl: 'https://evolution.local', instance: 'hotel', apiKey: 'secret', phone: telefone, text: 'Olá' }, async (url, options) => {
+    body = JSON.parse(options.body);
+    return { ok: true, json: async () => ({}) };
+  });
+  assert.equal(body.number, '12487590437');
+});
+
 test('rejeita telefone sem número suficiente', () => {
   assert.throws(() => normalizePhone('123'), /telefone/i);
 });

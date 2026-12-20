@@ -58,6 +58,14 @@ function normalizePhone(value) {
   return digits;
 }
 
+// O telefone que chega aqui já passou por normalizePhone (só dígitos, com DDI).
+// Normalizar de novo perderia o "+" e faria um +1 de 11 dígitos virar 55 + número.
+function toEvolutionNumber(value) {
+  const digits = String(value || '').replace(/\D/g, '');
+  if (digits.length < 11 || digits.length > 15) throw new Error('Informe um telefone válido com DDI e DDD.');
+  return digits;
+}
+
 function renderTemplate(template, values = {}) {
   return String(template || '').replace(/\{\{\s*([\w]+)\s*\}\}/g, (match, key) =>
     Object.prototype.hasOwnProperty.call(values, key) ? String(values[key] ?? '') : match
@@ -141,7 +149,7 @@ async function sendEvolutionMessage(config, fetchImpl = globalThis.fetch) {
   const response = await fetchImpl(url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', apikey: config.apiKey },
-    body: JSON.stringify({ number: normalizePhone(config.phone), text: config.text })
+    body: JSON.stringify({ number: toEvolutionNumber(config.phone), text: config.text })
   });
   if (!response.ok) {
     const detail = typeof response.text === 'function' ? await response.text() : '';
@@ -160,7 +168,7 @@ async function sendEvolutionDocument(config, fetchImpl = globalThis.fetch) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', apikey: config.apiKey },
     body: JSON.stringify({
-      number: normalizePhone(config.phone),
+      number: toEvolutionNumber(config.phone),
       mediatype: 'document',
       mimetype: 'application/pdf',
       caption: config.caption || 'Segue o voucher da sua reserva em PDF.',
