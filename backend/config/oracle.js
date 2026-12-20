@@ -100,7 +100,13 @@ function scheduleReconnect(delayMs) {
 
 async function createPoolAndTest() {
   const cfg = getOracleConfig();
-  const newPool = await oracledb.createPool({
+  // ORACLE_POOL_SIMPLES=1 volta à configuração de antes de hoje: só os dados de
+  // conexão e os padrões do node-oracledb (sem keepalive, ping curto e timeouts de conexão).
+  const simples = process.env.ORACLE_POOL_SIMPLES === '1';
+  const newPool = simples ? await oracledb.createPool({
+    ...cfg,
+    poolMax: envInt('ORACLE_POOL_MAX', 10),
+  }) : await oracledb.createPool({
     ...cfg,
     poolMin: envInt('ORACLE_POOL_MIN', 1),
     poolMax: envInt('ORACLE_POOL_MAX', 10),
@@ -152,6 +158,7 @@ async function initOracle() {
       if (!oracledb.thin && threads < pool.poolMax) {
         console.warn(`⚠ UV_THREADPOOL_SIZE (${threads}) menor que poolMax (${pool.poolMax}) em modo thick: só ${threads} consultas rodam ao mesmo tempo. Inicie com "npm run dev" (nodemon.json) ou defina UV_THREADPOOL_SIZE=16 antes de iniciar o Node.`);
       }
+      if (process.env.ORACLE_POOL_SIMPLES === '1') console.log('ℹ Pool Oracle em modo simples (ORACLE_POOL_SIMPLES=1)');
       console.log(`✓ Oracle conectado (modo ${oracledb.thin ? 'thin' : 'thick'}, poolMax ${pool.poolMax}, UV_THREADPOOL_SIZE ${process.env.UV_THREADPOOL_SIZE || 4})`);
     } catch (err) {
       console.error('✗ Erro ao conectar Oracle:', err.message, '- nova tentativa em breve');
