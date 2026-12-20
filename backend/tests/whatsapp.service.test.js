@@ -50,3 +50,11 @@ test('envia mensagem à Evolution com instância e chave configuradas', async ()
 test('propaga erro HTTP da Evolution sem fingir envio bem-sucedido', async () => {
   await assert.rejects(() => sendEvolutionMessage({ baseUrl: 'https://evolution.local', instance: 'hotel', apiKey: 'secret', phone: '5581999991234', text: 'Olá' }, async () => ({ ok: false, status: 503, text: async () => 'indisponível' })), /503/);
 });
+
+test('telefone já normalizado com + não ganha 55 de novo (número dos EUA)', () => {
+  const { normalizePhone } = require('../services/whatsapp');
+  const primeira = normalizePhone('+12487590437');
+  assert.equal(primeira, '12487590437');
+  assert.equal(normalizePhone(`+${primeira}`), '12487590437');
+  assert.equal(normalizePhone(`+${normalizePhone('11987654321')}`), '5511987654321');
+});
