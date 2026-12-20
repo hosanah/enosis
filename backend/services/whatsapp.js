@@ -47,10 +47,14 @@ const PREVIOUS_DEFAULT_TEMPLATES = {
 const MANAGED_INSTANCE_NAME = 'enosis-whatsapp';
 
 function normalizePhone(value) {
-  let digits = String(value || '').replace(/\D/g, '');
+  const raw = String(value || '').trim();
+  let digits = raw.replace(/\D/g, '');
+  const hasExplicitDdi = raw.startsWith('+') || digits.startsWith('00');
   if (digits.startsWith('00')) digits = digits.slice(2);
-  if (!digits.startsWith('55')) digits = `55${digits}`;
-  if (digits.length < 12 || digits.length > 15) throw new Error('Informe um telefone válido com DDI e DDD.');
+  // Só completa com 55 quando é claramente um número brasileiro sem DDI (DDD + número, 10 ou 11 dígitos).
+  // Números com "+"/"00" ou já com 12+ dígitos mantêm o DDI informado (ex.: +54 Argentina).
+  if (!hasExplicitDdi && (digits.length === 10 || digits.length === 11)) digits = `55${digits}`;
+  if (digits.length < 11 || digits.length > 15) throw new Error('Informe um telefone válido com DDI e DDD.');
   return digits;
 }
 

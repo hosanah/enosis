@@ -36,9 +36,12 @@ export class WhatsAppConfirmationComponent implements OnChanges {
   ngOnChanges(changes: SimpleChanges) { if (changes['visible']?.currentValue && this.booking) this.open(); }
   private open() { this.phone = this.booking?.['telefone'] || ''; this.preview = null; this.feedback = ''; this.previewError = ''; this.updatePhoneState(); this.whatsapp.getConfig().subscribe(({ data }) => { this.config = data; this.loadPreview(); }); }
   updatePhoneState() {
-    const digits = this.phone.replace(/\D/g, '').replace(/^00/, '');
-    const internationalDigits = digits.startsWith('55') ? digits : `55${digits}`;
-    this.phoneIsValid = internationalDigits.length >= 12 && internationalDigits.length <= 15;
+    const raw = this.phone.trim();
+    const digits = raw.replace(/\D/g, '');
+    const hasExplicitDdi = raw.startsWith('+') || digits.startsWith('00');
+    const withoutPrefix = digits.replace(/^00/, '');
+    const internationalDigits = !hasExplicitDdi && (withoutPrefix.length === 10 || withoutPrefix.length === 11) ? `55${withoutPrefix}` : withoutPrefix;
+    this.phoneIsValid = internationalDigits.length >= 11 && internationalDigits.length <= 15;
     this.phoneError = this.phoneIsValid ? '' : (this.phone ? 'Informe um telefone completo com DDD e DDI para enviar.' : 'Informe o WhatsApp do hóspede para enviar.');
   }
   loadPreview() {
