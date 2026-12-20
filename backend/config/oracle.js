@@ -148,6 +148,10 @@ async function initOracle() {
       }
       pool = await createPoolAndTest();
       consecutiveFailures = 0;
+      const threads = Number(process.env.UV_THREADPOOL_SIZE) || 4;
+      if (!oracledb.thin && threads < pool.poolMax) {
+        console.warn(`⚠ UV_THREADPOOL_SIZE (${threads}) menor que poolMax (${pool.poolMax}) em modo thick: só ${threads} consultas rodam ao mesmo tempo. Inicie com "npm run dev" (nodemon.json) ou defina UV_THREADPOOL_SIZE=16 antes de iniciar o Node.`);
+      }
       console.log(`✓ Oracle conectado (modo ${oracledb.thin ? 'thin' : 'thick'}, poolMax ${pool.poolMax}, UV_THREADPOOL_SIZE ${process.env.UV_THREADPOOL_SIZE || 4})`);
     } catch (err) {
       console.error('✗ Erro ao conectar Oracle:', err.message, '- nova tentativa em breve');

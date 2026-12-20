@@ -4,6 +4,12 @@
  */
 
 require('dotenv').config();
+
+// Oracle em modo thick roda cada consulta numa thread do libuv (padrão: 4).
+// Com 4 threads, 4 consultas lentas travam o pool inteiro (NJS-040). No Windows
+// a variável precisa vir de fora do processo (nodemon.json já define 16); aqui é
+// só um reforço para Linux/Docker.
+if (!process.env.UV_THREADPOOL_SIZE) process.env.UV_THREADPOOL_SIZE = '16';
 const express = require('express');
 const cors = require('cors');
 const helmet = require('helmet');
