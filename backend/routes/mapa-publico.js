@@ -24,6 +24,8 @@ function numeroDaMesa(valor) {
 // Cache compartilhado entre todas as telas abertas: o Oracle recebe no máximo
 // uma consulta por evento a cada CACHE_MS, não importa quantos clientes façam polling.
 const CACHE_MS = Number(process.env.MAPA_MESAS_CACHE_MS) || 5000;
+// Consulta do mapa nunca segura uma conexão do pool por mais que isso
+const CALL_TIMEOUT_MS = Number(process.env.MAPA_MESAS_CALL_TIMEOUT_MS) || 10000;
 const cache = new Map(); // evento -> { data, atualizadoEm, expiraEm, promessa }
 
 async function consultarOcupacao(tabelas) {
@@ -37,7 +39,7 @@ async function consultarOcupacao(tabelas) {
                   WHERE EI.STATUS = 1
                   GROUP BY EI.IDMARCACAOMESA) OC
         ON OC.IDMARCACAOMESA = EM.IDMARCACAOMESA`;
-  const { rows } = await getOracle().query(sql, []);
+  const { rows } = await getOracle().query(sql, [], { callTimeout: CALL_TIMEOUT_MS });
   return (rows || []).map((r) => {
     const nummesa = numeroDaMesa(r.NUMMESA ?? r.nummesa);
     const ocupados = Number(r.OCUPADOS ?? r.ocupados ?? 0);
