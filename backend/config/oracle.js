@@ -189,7 +189,20 @@ async function acquire(opts = {}) {
     await initOracle();
     if (!pool) throw new Error('Oracle não inicializado');
   }
-  const conn = await pool.getConnection();
+  const abertasAntes = pool.connectionsOpen;
+  const inicio = Date.now();
+  let conn;
+  let ok = false;
+  try {
+    conn = await pool.getConnection();
+    ok = true;
+  } finally {
+    const ms = Date.now() - inicio;
+    if (ms >= envInt('ORACLE_SLOW_ACQUIRE_MS', 2000)) {
+      const abertasDepois = pool ? pool.connectionsOpen : 0;
+      console.warn(`⚠ Pegar conexão Oracle levou ${ms} ms (${ok ? 'conseguiu' : 'falhou'}; abertas antes ${abertasAntes}, depois ${abertasDepois}; emUso ${pool ? pool.connectionsInUse : 0})`);
+    }
+  }
   const callTimeout = opts.callTimeout ?? envInt('ORACLE_CALL_TIMEOUT_MS', 120000);
   if (callTimeout > 0) conn.callTimeout = callTimeout;
   return conn;
