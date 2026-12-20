@@ -38,6 +38,8 @@
     - `ORACLE_USER`, `ORACLE_PASSWORD`
     - `ORACLE_CONNECTION_STRING` or combo of `ORACLE_HOST`, `ORACLE_PORT`, `ORACLE_SERVICE_NAME` (or `ORACLE_SID`)
     - Optional: `ORACLE_CLIENT_LIB_DIR` if using thick client
+    - Pool tuning (optional, sane defaults in `config/oracle.js`): `ORACLE_POOL_MIN` (1), `ORACLE_POOL_MAX` (10), `ORACLE_POOL_TIMEOUT` (60s idle), `ORACLE_POOL_PING_INTERVAL` (30s), `ORACLE_QUEUE_TIMEOUT_MS` (30000), `ORACLE_EXPIRE_TIME_MIN` (2, network keepalive), `ORACLE_CALL_TIMEOUT_MS` (120000), `ORACLE_RECONNECT_INTERVAL_MS` (15000), `ORACLE_RESET_AFTER_FAILURES` (3)
+    - The wrapper drops broken connections, retries SELECTs once, recreates the pool after repeated connection failures and keeps retrying in background if Oracle is down at startup — no API restart needed.
   - Refresh/Register endpoints: set `API_KEY` if calling `/auth/refresh` or `/auth/register` from trusted clients
 
 **How To Run (Docker)**

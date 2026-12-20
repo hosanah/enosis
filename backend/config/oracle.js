@@ -57,29 +57,170 @@ function convertSql(sql, params) {
   return { sql: outSql, params: reorderedParams };
 }
 
+function envInt(name, def) {
+  const v = parseInt(process.env[name], 10);
+  return Number.isFinite(v) ? v : def;
+}
+
+// Erros que indicam que a conexão (ou o socket) morreu e não deve voltar ao pool
+const DEAD_CONNECTION_CODES = [
+  'ORA-00028', 'ORA-01012', 'ORA-01033', 'ORA-01034', 'ORA-01089', 'ORA-02396',
+  'ORA-03113', 'ORA-03114', 'ORA-03135', 'ORA-03156', 'ORA-12153', 'ORA-12170',
+  'ORA-12514', 'ORA-12537', 'ORA-12541', 'ORA-12547', 'ORA-12571', 'ORA-25408',
+  'DPI-1010', 'DPI-1067', 'DPI-1080',
+  'NJS-003', 'NJS-040', 'NJS-123', 'NJS-500', 'NJS-501', 'NJS-503', 'NJS-510', 'NJS-511', 'NJS-521',
+];
+
+function isDeadConnectionError(err) {
+  if (!err) return false;
+  const msg = `${err.code || ''} ${err.message || ''}`;
+  return DEAD_CONNECTION_CODES.some(code => msg.includes(code)) ||
+    /ECONNRESET|ETIMEDOUT|EPIPE|ECONNREFUSED|socket hang up/i.test(msg);
+}
+
+function isReadOnlySql(sql) {
+  return /^\s*(SELECT|WITH)\b/i.test(sql || '');
+}
+
+let initPromise = null;
+let retryTimer = null;
+let consecutiveFailures = 0;
+
+function scheduleReconnect(delayMs) {
+  if (retryTimer) return;
+  const delay = delayMs ?? envInt('ORACLE_RECONNECT_INTERVAL_MS', 15000);
+  retryTimer = setTimeout(() => {
+    retryTimer = null;
+    initOracle().catch(() => {});
+  }, delay);
+  if (retryTimer.unref) retryTimer.unref();
+}
+
+async function createPoolAndTest() {
+  const cfg = getOracleConfig();
+  const newPool = await oracledb.createPool({
+    ...cfg,
+    poolMin: envInt('ORACLE_POOL_MIN', 1),
+    poolMax: envInt('ORACLE_POOL_MAX', 10),
+    poolIncrement: 1,
+    // Fecha conexões ociosas antes que firewall/servidor as derrube em silêncio
+    poolTimeout: envInt('ORACLE_POOL_TIMEOUT', 60),
+    // Testa a conexão ao tirá-la do pool se ficou ociosa por mais de N segundos
+    poolPingInterval: envInt('ORACLE_POOL_PING_INTERVAL', 30),
+    poolPingTimeout: envInt('ORACLE_POOL_PING_TIMEOUT_MS', 5000),
+    // Não deixar requisições presas para sempre esperando conexão livre
+    queueTimeout: envInt('ORACLE_QUEUE_TIMEOUT_MS', 30000),
+    // Keepalive de rede (minutos): evita que firewall corte conexões ociosas
+    expireTime: envInt('ORACLE_EXPIRE_TIME_MIN', 2),
+    connectTimeout: envInt('ORACLE_CONNECT_TIMEOUT', 20),
+    transportConnectTimeout: envInt('ORACLE_TRANSPORT_CONNECT_TIMEOUT', 10),
+    retryCount: envInt('ORACLE_RETRY_COUNT', 2),
+    retryDelay: envInt('ORACLE_RETRY_DELAY', 2),
+  });
+  try {
+    const conn = await newPool.getConnection();
+    try {
+      await conn.execute('SELECT 1 FROM dual');
+    } finally {
+      await conn.close();
+    }
+  } catch (err) {
+    try { await newPool.close(0); } catch (_) { /* ignore */ }
+    throw err;
+  }
+  return newPool;
+}
+
 async function initOracle() {
   if (pool) return;
-  const cfg = getOracleConfig();
-  try {
-    oracledb.outFormat = oracledb.OUT_FORMAT_OBJECT;
-    if (process.env.ORACLE_CLIENT_LIB_DIR) {
-      try {
-        oracledb.initOracleClient({ libDir: process.env.ORACLE_CLIENT_LIB_DIR });
-      } catch (e) {
-        // Ignorar se não disponível; thin mode funcionará
+  if (initPromise) return initPromise;
+  initPromise = (async () => {
+    try {
+      oracledb.outFormat = oracledb.OUT_FORMAT_OBJECT;
+      if (process.env.ORACLE_CLIENT_LIB_DIR) {
+        try {
+          oracledb.initOracleClient({ libDir: process.env.ORACLE_CLIENT_LIB_DIR });
+        } catch (e) {
+          // Ignorar se já inicializado ou não disponível; thin mode funcionará
+        }
       }
+      pool = await createPoolAndTest();
+      consecutiveFailures = 0;
+      console.log('✓ Oracle conectado');
+    } catch (err) {
+      console.error('✗ Erro ao conectar Oracle:', err.message, '- nova tentativa em breve');
+      pool = null;
+      // Não interromper a aplicação; tentar reconectar em segundo plano
+      scheduleReconnect();
+    } finally {
+      initPromise = null;
     }
-    pool = await oracledb.createPool(cfg);
-    // Test connection
-    const conn = await pool.getConnection();
-    await conn.execute('SELECT 1 FROM dual');
-    await conn.close();
-    console.log('✓ Oracle conectado');
-  } catch (err) {
-    console.error('✗ Erro ao conectar Oracle:', err.message);
-    // Não interromper a aplicação; manter pool nulo e permitir modo degradado
-    pool = null;
+  })();
+  return initPromise;
+}
+
+// Recria o pool quando conexões morrem em sequência (ex.: banco reiniciou, rede caiu)
+async function resetPool(reason) {
+  const old = pool;
+  if (!old) return;
+  pool = null;
+  console.warn('⚠ Recriando pool Oracle:', reason);
+  try { await old.close(0); } catch (_) { /* ignore */ }
+  await initOracle();
+}
+
+function noteFailure(err) {
+  if (!isDeadConnectionError(err)) return;
+  consecutiveFailures += 1;
+  if (consecutiveFailures >= envInt('ORACLE_RESET_AFTER_FAILURES', 3)) {
+    consecutiveFailures = 0;
+    resetPool(err.message).catch(() => {});
   }
+}
+
+async function acquire() {
+  if (!pool) {
+    await initOracle();
+    if (!pool) throw new Error('Oracle não inicializado');
+  }
+  const conn = await pool.getConnection();
+  const callTimeout = envInt('ORACLE_CALL_TIMEOUT_MS', 120000);
+  if (callTimeout > 0) conn.callTimeout = callTimeout;
+  return conn;
+}
+
+async function release(conn, err) {
+  if (!conn) return;
+  try {
+    // Conexão quebrada é descartada em vez de voltar ao pool
+    await conn.close(isDeadConnectionError(err) ? { drop: true } : undefined);
+  } catch (closeErr) {
+    // Ignorar: a conexão já estava inutilizada
+  }
+}
+
+// Executa SQL com conexão do pool; SELECTs são repetidos uma vez se a conexão caiu
+async function withConnection(sql, fn) {
+  const attempts = isReadOnlySql(sql) ? 2 : 1;
+  let lastErr;
+  for (let i = 0; i < attempts; i++) {
+    let conn = null;
+    let err = null;
+    try {
+      conn = await acquire();
+      const result = await fn(conn);
+      consecutiveFailures = 0;
+      return result;
+    } catch (e) {
+      err = e;
+      lastErr = e;
+      noteFailure(e);
+      if (!isDeadConnectionError(e)) throw e;
+    } finally {
+      await release(conn, err);
+    }
+  }
+  throw lastErr;
 }
 
 function getOracle() {
@@ -89,13 +230,10 @@ function getOracle() {
     async query(sql, params = []) {
       const { sql: q, params: p } = convertSql(sql, params);
       const binds = toOracleBinds(p);
-      const conn = await pool.getConnection();
-      try {
+      return withConnection(q, async (conn) => {
         const res = await conn.execute(q, binds, { autoCommit: true });
         return { rows: res.rows || [], rowCount: res.rowsAffected || 0 };
-      } finally {
-        await conn.close();
-      }
+      });
     },
     get(sql, params = [], callback) {
       this.all(sql, params, (err, rows) => {
@@ -107,55 +245,53 @@ function getOracle() {
       return this.query(sql, params).then(r => r.rows);
     },
     all(sql, params = [], callback) {
-      (async () => {
-        try {
-          const r = await this.query(sql, params);
-          callback(null, r.rows);
-        } catch (e) {
-          callback(e);
-        }
-      })();
+      this.query(sql, params).then(
+        r => callback(null, r.rows),
+        e => callback(e)
+      );
     },
     run(sql, params = [], callback) {
-      (async () => {
-        const conn = await pool.getConnection();
-        try {
-          let outBindName = null;
-          let q = sql;
-          let bindsArray = Array.isArray(params) ? [...params] : [];
-          // Detect pattern RETURNING id
-          if (/RETURNING\s+id\s*$/i.test(q) || /RETURNING\s+id\s*,?/i.test(q)) {
-            // Replace trailing "RETURNING id" with Oracle syntax
-            outBindName = 'out_id';
-            // remove possible trailing RETURNING id
-            q = q.replace(/RETURNING\s+id/i, 'RETURNING id INTO :out_id');
-          }
-          // Convert placeholders
-          let { sql: conv, params: p } = convertSql(q, bindsArray);
-          // Build binds
-          const binds = toOracleBinds(p);
-          if (outBindName) {
-            binds[outBindName] = { dir: oracledb.BIND_OUT, type: oracledb.NUMBER };
-          }
-          const res = await conn.execute(conv, binds, { autoCommit: true });
+      let outBindName = null;
+      let q = sql;
+      const bindsArray = Array.isArray(params) ? [...params] : [];
+      // Detect pattern RETURNING id
+      if (/RETURNING\s+id/i.test(q)) {
+        outBindName = 'out_id';
+        q = q.replace(/RETURNING\s+id/i, 'RETURNING id INTO :out_id');
+      }
+      const { sql: conv, params: p } = convertSql(q, bindsArray);
+      const binds = toOracleBinds(p);
+      if (outBindName) {
+        binds[outBindName] = { dir: oracledb.BIND_OUT, type: oracledb.NUMBER };
+      }
+      withConnection(conv, conn => conn.execute(conv, binds, { autoCommit: true })).then(
+        (res) => {
           const ctx = { lastID: null, changes: res.rowsAffected || 0 };
           if (outBindName && res.outBinds && res.outBinds[outBindName] !== undefined) {
             const val = Array.isArray(res.outBinds[outBindName]) ? res.outBinds[outBindName][0] : res.outBinds[outBindName];
             ctx.lastID = val;
           }
           if (callback) callback.call(ctx, null);
-        } catch (e) {
-          if (callback) callback(e);
-        } finally {
-          await conn.close();
-        }
-      })();
+        },
+        (e) => { if (callback) callback(e); }
+      );
     }
   };
+}
+
+async function closeOracle() {
+  if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
+  const old = pool;
+  pool = null;
+  if (old) {
+    try { await old.close(10); } catch (_) { /* ignore */ }
+  }
 }
 
 module.exports = {
   initOracle,
   getOracle,
-  isOracleReady: () => !!pool
+  closeOracle,
+  isOracleReady: () => !!pool,
+  _internal: { isDeadConnectionError, isReadOnlySql, convertSql },
 };
