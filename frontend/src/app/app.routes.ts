@@ -20,6 +20,16 @@ export const routes: Routes = [
     loadComponent: () => import('./components/reset-password/reset-password').then(m => m.ResetPasswordComponent)
   },
 
+  // Mapa público de mesas (sem login). Ex.: /mapa-mesas ou /mapa-mesas/natal
+  {
+    path: 'mapa-mesas',
+    loadComponent: () => import('./components/mapa-mesas/mapa-mesas').then(m => m.MapaMesasComponent)
+  },
+  {
+    path: 'mapa-mesas/:evento',
+    loadComponent: () => import('./components/mapa-mesas/mapa-mesas').then(m => m.MapaMesasComponent)
+  },
+
   // Rotas protegidas dentro do layout principal
   {
     path: '',

@@ -25,6 +25,7 @@ const natalRelatoriosRoutes = require('./routes/natal.relatorios');
 const anonovoRoutes = require('./routes/anonovo.routes');
 const anonovoRelatoriosRoutes = require('./routes/anonovo.relatorios');
 const whatsappRoutes = require('./routes/whatsapp');
+const mapaPublicoRoutes = require('./routes/mapa-publico');
 
 // Importar middleware de autenticação
 const { authenticateToken } = require('./middleware/auth');
@@ -131,6 +132,8 @@ app.use('/natal', authenticateToken, requireDomainDb, natalRoutes);
 app.use('/natal/relatorios', authenticateToken, requireDomainDb, natalRelatoriosRoutes);
 app.use('/anonovo', authenticateToken, requireDomainDb, anonovoRoutes);
 app.use('/anonovo/relatorios', authenticateToken, requireDomainDb, anonovoRelatoriosRoutes);
+// Rota pública (sem login): ocupação das mesas para o mapa interativo
+app.use('/publico', requireDomainDb, mapaPublicoRoutes);
 
 // Rota para servir arquivos estáticos (se necessário)
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));

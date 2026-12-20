@@ -1,0 +1,182 @@
+:host {
+  display: block;
+  height: 100vh;
+  height: 100dvh;
+  background: #f4f5f7;
+  font-family: system-ui, -apple-system, 'Segoe UI', sans-serif;
+  color: #1f2328;
+}
+
+$vermelho: #d32f2f;
+$azul: #1e63d6;
+
+.mapa-page {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+}
+
+.mapa-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 24px;
+  padding: 10px 16px;
+  background: #fff;
+  border-bottom: 1px solid #e3e5e8;
+
+  .titulo {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-right: auto;
+  }
+  .logo { height: 36px; }
+  h1 { margin: 0; font-size: 1.15rem; }
+  small { color: #6b7280; }
+}
+
+.legenda {
+  display: flex;
+  gap: 16px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.9rem;
+
+  li { display: flex; align-items: center; gap: 6px; }
+  strong { font-variant-numeric: tabular-nums; }
+}
+
+.bola {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  &.marcada { background: $vermelho; }
+  &.parcial { background: $azul; }
+  &.livre { background: #fff; border: 1px solid #9ca3af; }
+}
+
+.busca {
+  display: flex;
+  gap: 6px;
+  input {
+    width: 110px;
+    padding: 6px 8px;
+    border: 1px solid #cfd4da;
+    border-radius: 6px;
+    font-size: 0.9rem;
+  }
+  button {
+    padding: 6px 12px;
+    border: 0;
+    border-radius: 6px;
+    background: #1f2937;
+    color: #fff;
+    cursor: pointer;
+  }
+}
+
+.aviso {
+  padding: 8px 16px;
+  background: #fff4e5;
+  color: #8a4b00;
+  font-size: 0.9rem;
+}
+
+.mapa-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+.mapa {
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+  &:active { cursor: grabbing; }
+}
+
+.mesa {
+  cursor: pointer;
+  circle { stroke: #fff; stroke-width: 0.8; }
+  text {
+    font: 700 6px Arial, sans-serif;
+    fill: #fff;
+    text-anchor: middle;
+    dominant-baseline: central;
+    pointer-events: none;
+  }
+  &.marcada circle { fill: $vermelho; }
+  &.parcial circle { fill: $azul; }
+}
+
+.alvo {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.mesa.selecionada circle,
+.alvo.selecionada {
+  stroke: #111;
+  stroke-width: 1.6;
+}
+
+.zoom {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  button {
+    width: 40px;
+    height: 40px;
+    border: 1px solid #d0d5db;
+    border-radius: 8px;
+    background: #fff;
+    font-size: 1.3rem;
+    cursor: pointer;
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12);
+  }
+}
+
+.detalhe {
+  position: absolute;
+  left: 12px;
+  bottom: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 200px;
+  padding: 12px 36px 12px 14px;
+  background: #fff;
+  border-radius: 10px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.15);
+  font-size: 0.9rem;
+
+  strong { font-size: 1.05rem; }
+  .status {
+    font-weight: 600;
+    &.marcada { color: $vermelho; }
+    &.parcial { color: $azul; }
+    &.livre { color: #4b5563; }
+  }
+  .fechar {
+    position: absolute;
+    top: 6px;
+    right: 8px;
+    border: 0;
+    background: none;
+    font-size: 1.3rem;
+    cursor: pointer;
+  }
+}
+
+@media (max-width: 640px) {
+  .mapa-header { gap: 8px 12px; }
+  .legenda { gap: 10px; font-size: 0.8rem; }
+}
