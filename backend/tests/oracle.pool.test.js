@@ -120,3 +120,30 @@ test('conexão que não responde ao ping é descartada e outra é usada', async 
   assert.ok(state.closed.some((o) => o && o.drop === true), 'conexão morta descartada');
   await ora.closeOracle();
 });
+
+test('ORACLE_CONEXAO_DIRETA abre e fecha uma conexão por consulta, sem pool', async () => {
+  const abertas = [];
+  let poolCriado = false;
+  oracledb.createPool = async () => { poolCriado = true; throw new Error('não deveria criar pool'); };
+  const original = oracledb.getConnection;
+  oracledb.getConnection = async () => {
+    const c = { fechada: false, async execute() { return { rows: [{ A: 1 }] }; }, async close() { c.fechada = true; } };
+    abertas.push(c);
+    return c;
+  };
+  process.env.ORACLE_CONEXAO_DIRETA = '1';
+  try {
+    const ora = freshOracle();
+    await ora.initOracle();
+    const r = await ora.getOracle().query('SELECT 1 FROM t', []);
+    assert.deepEqual(r.rows, [{ A: 1 }]);
+    assert.equal(poolCriado, false);
+    assert.equal(abertas.length, 2); // teste inicial + consulta
+    assert.ok(abertas.every((c) => c.fechada));
+    assert.equal(ora.poolStats().abertas, 0);
+    await ora.closeOracle();
+  } finally {
+    delete process.env.ORACLE_CONEXAO_DIRETA;
+    oracledb.getConnection = original;
+  }
+});

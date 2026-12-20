@@ -98,8 +98,60 @@ function scheduleReconnect(delayMs) {
   if (retryTimer.unref) retryTimer.unref();
 }
 
+// ORACLE_CONEXAO_DIRETA=1: sem pool. Cada consulta abre uma conexão nova e fecha ao
+// terminar. Evita reaproveitar conexões ociosas que a rede derrubou (no modo thick o
+// pool do Oracle Client trava nelas). Custa abrir uma conexão por consulta.
+function createDirectPool(cfg) {
+  const max = envInt('ORACLE_POOL_MAX', 10);
+  const timeoutMs = envInt('ORACLE_CONNECT_WAIT_MS', 20000);
+  let abertas = 0;
+  const fila = [];
+  const liberar = () => {
+    abertas -= 1;
+    const prox = fila.shift();
+    if (prox) prox();
+  };
+  return {
+    direta: true,
+    poolMax: max,
+    get connectionsOpen() { return abertas; },
+    get connectionsInUse() { return abertas; },
+    async getConnection() {
+      if (abertas >= max) await new Promise((r) => fila.push(r));
+      abertas += 1;
+      let timer;
+      try {
+        const conn = await Promise.race([
+          oracledb.getConnection(cfg),
+          new Promise((_, rej) => { timer = setTimeout(() => rej(new Error(`Conexão Oracle não abriu em ${timeoutMs} ms`)), timeoutMs); }),
+        ]);
+        let fechada = false;
+        const fecharOriginal = conn.close.bind(conn);
+        conn.close = async () => {
+          if (fechada) return;
+          fechada = true;
+          try { await fecharOriginal(); } finally { liberar(); }
+        };
+        return conn;
+      } catch (err) {
+        liberar();
+        throw err;
+      } finally {
+        clearTimeout(timer);
+      }
+    },
+    async close() {},
+  };
+}
+
 async function createPoolAndTest() {
   const cfg = getOracleConfig();
+  if (process.env.ORACLE_CONEXAO_DIRETA === '1') {
+    const direto = createDirectPool(cfg);
+    const conn = await direto.getConnection();
+    try { await conn.execute('SELECT 1 FROM dual'); } finally { await conn.close(); }
+    return direto;
+  }
   // ORACLE_POOL_SIMPLES=1 volta à configuração de antes de hoje: só os dados de
   // conexão e os padrões do node-oracledb (sem keepalive, ping curto e timeouts de conexão).
   const simples = process.env.ORACLE_POOL_SIMPLES === '1';
@@ -164,6 +216,7 @@ async function initOracle() {
         console.warn(`⚠ UV_THREADPOOL_SIZE (${threads}) menor que poolMax (${pool.poolMax}) em modo thick: só ${threads} consultas rodam ao mesmo tempo. Inicie com "npm run dev" (nodemon.json) ou defina UV_THREADPOOL_SIZE=16 antes de iniciar o Node.`);
       }
       if (process.env.ORACLE_POOL_SIMPLES === '1') console.log('ℹ Pool Oracle em modo simples (ORACLE_POOL_SIMPLES=1)');
+      if (pool.direta) console.log('ℹ Oracle SEM pool: uma conexão nova por consulta (ORACLE_CONEXAO_DIRETA=1)');
       console.log(`✓ Oracle conectado (modo ${oracledb.thin ? 'thin' : 'thick'}, poolMax ${pool.poolMax}, UV_THREADPOOL_SIZE ${process.env.UV_THREADPOOL_SIZE || 4})`);
     } catch (err) {
       console.error('✗ Erro ao conectar Oracle:', err.message, '- nova tentativa em breve');
@@ -204,7 +257,8 @@ async function getValidConnection() {
   let ultimoErro;
   for (let i = 0; i < tentativas; i++) {
     const conn = await pool.getConnection();
-    if (limite <= 0 || typeof conn.ping !== 'function') return conn;
+    // Conexão direta é sempre nova: não precisa testar
+    if (pool.direta || limite <= 0 || typeof conn.ping !== 'function') return conn;
     try {
       conn.callTimeout = limite;
       await conn.ping();
