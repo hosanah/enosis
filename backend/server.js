@@ -33,7 +33,7 @@ const { authenticateToken } = require('./middleware/auth');
 const { initDatabase } = require('./config/database');
 const { initAuthDatabase } = require('./config/authdb');
 const { initWhatsApp } = require('./services/whatsapp');
-const { isOracleReady } = require('./config/oracle');
+const { isOracleReady, closeOracle } = require('./config/oracle');
 
 const app = express();
 // Confiar no primeiro proxy para que o express-rate-limit
@@ -167,12 +167,12 @@ async function startServer() {
 // Tratamento de sinais para encerramento graceful
 process.on('SIGTERM', () => {
   console.log('Recebido SIGTERM, encerrando servidor...');
-  process.exit(0);
+  closeOracle().finally(() => process.exit(0));
 });
 
 process.on('SIGINT', () => {
   console.log('Recebido SIGINT, encerrando servidor...');
-  process.exit(0);
+  closeOracle().finally(() => process.exit(0));
 });
 
 // Iniciar servidor
