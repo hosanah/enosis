@@ -7,6 +7,19 @@ test('normaliza telefone brasileiro com DDI e remove máscara', () => {
   assert.equal(normalizePhone('+55 81 99999-1234'), '5581999991234');
 });
 
+test('mantém DDI estrangeiro sem acrescentar 55', () => {
+  assert.equal(normalizePhone('+54 9 3329 69-5170'), '5493329695170');
+  assert.equal(normalizePhone('+5393329695170'), '5393329695170');
+  assert.equal(normalizePhone('0054 9 3329 695170'), '5493329695170');
+  assert.equal(normalizePhone('5493329695170'), '5493329695170');
+  assert.equal(normalizePhone('+1 305 555 1234'), '13055551234');
+});
+
+test('completa 55 apenas para número brasileiro sem DDI', () => {
+  assert.equal(normalizePhone('81 3333-1234'), '558133331234');
+  assert.equal(normalizePhone('5581999991234'), '5581999991234');
+});
+
 test('rejeita telefone sem número suficiente', () => {
   assert.throws(() => normalizePhone('123'), /telefone/i);
 });
