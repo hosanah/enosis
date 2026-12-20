@@ -34,7 +34,7 @@ const { authenticateToken } = require('./middleware/auth');
 const { initDatabase } = require('./config/database');
 const { initAuthDatabase } = require('./config/authdb');
 const { initWhatsApp } = require('./services/whatsapp');
-const { isOracleReady, closeOracle } = require('./config/oracle');
+const { isOracleReady, closeOracle, poolStats } = require('./config/oracle');
 
 const app = express();
 // Confiar no primeiro proxy para que o express-rate-limit
@@ -113,6 +113,11 @@ app.get('/health', (req, res) => {
     timestamp: new Date().toISOString(),
     uptime: process.uptime()
   });
+});
+
+// Diagnóstico do pool Oracle (só contagens e início das consultas em andamento, sem dados)
+app.get('/health/oracle', (req, res) => {
+  res.json(poolStats());
 });
 
 // Documentação Swagger
