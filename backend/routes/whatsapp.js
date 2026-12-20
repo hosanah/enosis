@@ -103,7 +103,9 @@ router.post('/send', async (req, res) => {
       baseUrl: process.env.EVOLUTION_API_URL,
       apiKey: process.env.EVOLUTION_API_KEY,
       instance: instance.name,
-      phone: preview.telefone,
+      // preview.telefone já vem normalizado (só dígitos, com DDI); o '+' evita que seja
+      // normalizado de novo e ganhe um 55 extra (ex.: +1 com 11 dígitos virava 551...)
+      phone: `+${preview.telefone}`,
       text: preview.mensagem
     });
     confirmationSent = true;
@@ -111,7 +113,9 @@ router.post('/send', async (req, res) => {
       baseUrl: process.env.EVOLUTION_API_URL,
       apiKey: process.env.EVOLUTION_API_KEY,
       instance: instance.name,
-      phone: preview.telefone,
+      // preview.telefone já vem normalizado (só dígitos, com DDI); o '+' evita que seja
+      // normalizado de novo e ganhe um 55 extra (ex.: +1 com 11 dígitos virava 551...)
+      phone: `+${preview.telefone}`,
       pdfBuffer: voucherPdf,
       fileName: `voucher-${payload.evento}-${String(payload.data?.numreserva || 'reserva').replace(/[^a-zA-Z0-9_-]/g, '')}.pdf`,
       caption: 'Segue o voucher da sua reserva em PDF.'
