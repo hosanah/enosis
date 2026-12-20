@@ -148,7 +148,7 @@ async function initOracle() {
       }
       pool = await createPoolAndTest();
       consecutiveFailures = 0;
-      console.log('✓ Oracle conectado');
+      console.log(`✓ Oracle conectado (modo ${oracledb.thin ? 'thin' : 'thick'}, poolMax ${pool.poolMax}, UV_THREADPOOL_SIZE ${process.env.UV_THREADPOOL_SIZE || 4})`);
     } catch (err) {
       console.error('✗ Erro ao conectar Oracle:', err.message, '- nova tentativa em breve');
       pool = null;
@@ -202,6 +202,30 @@ async function release(conn, err) {
 }
 
 // Executa SQL com conexão do pool; SELECTs são repetidos uma vez se a conexão caiu
+function poolStats() {
+  if (!pool) return { pronto: false };
+  return {
+    pronto: true,
+    modo: oracledb.thin ? 'thin' : 'thick',
+    poolMax: pool.poolMax,
+    abertas: pool.connectionsOpen,
+    emUso: pool.connectionsInUse,
+    consultasEmAndamento: [...emAndamento.values()].map((c) => ({
+      sql: c.sql,
+      segundos: Math.round((Date.now() - c.inicio) / 1000)
+    }))
+  };
+}
+
+// Consultas em execução, para saber quem está segurando as conexões quando o pool enche
+const emAndamento = new Map();
+let seqConsulta = 0;
+const SLOW_MS = envInt('ORACLE_SLOW_QUERY_MS', 5000);
+
+function resumoSql(sql) {
+  return String(sql || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+}
+
 async function withConnection(sql, fn, opts = {}) {
   const attempts = isReadOnlySql(sql) ? 2 : 1;
   let lastErr;
@@ -209,8 +233,25 @@ async function withConnection(sql, fn, opts = {}) {
     let conn = null;
     let err = null;
     try {
-      conn = await acquire(opts);
-      const result = await fn(conn);
+      try {
+        conn = await acquire(opts);
+      } catch (e) {
+        if (String(e && e.message).includes('NJS-040')) {
+          console.error('⚠ Pool Oracle cheio (NJS-040). Situação:', JSON.stringify(poolStats()));
+        }
+        throw e;
+      }
+      const id = ++seqConsulta;
+      const inicio = Date.now();
+      emAndamento.set(id, { sql: resumoSql(sql), inicio });
+      let result;
+      try {
+        result = await fn(conn);
+      } finally {
+        emAndamento.delete(id);
+        const ms = Date.now() - inicio;
+        if (ms >= SLOW_MS) console.warn(`⚠ Consulta Oracle lenta (${ms} ms): ${resumoSql(sql)}`);
+      }
       consecutiveFailures = 0;
       return result;
     } catch (e) {
@@ -296,5 +337,6 @@ module.exports = {
   getOracle,
   closeOracle,
   isOracleReady: () => !!pool,
+  poolStats,
   _internal: { isDeadConnectionError, isReadOnlySql, convertSql },
 };
