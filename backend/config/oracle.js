@@ -68,7 +68,9 @@ const DEAD_CONNECTION_CODES = [
   'ORA-03113', 'ORA-03114', 'ORA-03135', 'ORA-03156', 'ORA-12153', 'ORA-12170',
   'ORA-12514', 'ORA-12537', 'ORA-12541', 'ORA-12547', 'ORA-12571', 'ORA-25408',
   'DPI-1010', 'DPI-1067', 'DPI-1080',
-  'NJS-003', 'NJS-040', 'NJS-123', 'NJS-500', 'NJS-501', 'NJS-503', 'NJS-510', 'NJS-511', 'NJS-521',
+  // NJS-040 (queueTimeout) NÃO entra aqui: é pool ocupado, não conexão morta.
+  // Tratar como morta fazia o pool ser recriado (close(0)) justamente na hora de pico.
+  'NJS-003', 'NJS-123', 'NJS-500', 'NJS-501', 'NJS-503', 'NJS-510', 'NJS-511', 'NJS-521',
 ];
 
 function isDeadConnectionError(err) {
@@ -178,13 +180,13 @@ function noteFailure(err) {
   }
 }
 
-async function acquire() {
+async function acquire(opts = {}) {
   if (!pool) {
     await initOracle();
     if (!pool) throw new Error('Oracle não inicializado');
   }
   const conn = await pool.getConnection();
-  const callTimeout = envInt('ORACLE_CALL_TIMEOUT_MS', 120000);
+  const callTimeout = opts.callTimeout ?? envInt('ORACLE_CALL_TIMEOUT_MS', 120000);
   if (callTimeout > 0) conn.callTimeout = callTimeout;
   return conn;
 }
@@ -200,14 +202,14 @@ async function release(conn, err) {
 }
 
 // Executa SQL com conexão do pool; SELECTs são repetidos uma vez se a conexão caiu
-async function withConnection(sql, fn) {
+async function withConnection(sql, fn, opts = {}) {
   const attempts = isReadOnlySql(sql) ? 2 : 1;
   let lastErr;
   for (let i = 0; i < attempts; i++) {
     let conn = null;
     let err = null;
     try {
-      conn = await acquire();
+      conn = await acquire(opts);
       const result = await fn(conn);
       consecutiveFailures = 0;
       return result;
@@ -227,13 +229,14 @@ function getOracle() {
   if (!pool) throw new Error('Oracle não inicializado');
 
   return {
-    async query(sql, params = []) {
+    // opts.callTimeout (ms): limite próprio para consultas que não podem segurar conexão por muito tempo
+    async query(sql, params = [], opts = {}) {
       const { sql: q, params: p } = convertSql(sql, params);
       const binds = toOracleBinds(p);
       return withConnection(q, async (conn) => {
         const res = await conn.execute(q, binds, { autoCommit: true });
         return { rows: res.rows || [], rowCount: res.rowsAffected || 0 };
-      });
+      }, opts);
     },
     get(sql, params = [], callback) {
       this.all(sql, params, (err, rows) => {

@@ -123,7 +123,8 @@ export class MapaMesasComponent implements OnInit, OnDestroy {
   }
 
   carregarOcupacao(): void {
-    if (this.carregando) return;
+    // Aba em segundo plano não consulta; volta a atualizar quando a pessoa reabre
+    if (this.carregando || document.hidden) return;
     this.carregando = true;
     this.http
       .get<{ data: OcupacaoMesa[]; atualizadoEm: string }>(
