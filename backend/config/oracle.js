@@ -100,7 +100,14 @@ function scheduleReconnect(delayMs) {
 
 async function createPoolAndTest() {
   const cfg = getOracleConfig();
-  const newPool = await oracledb.createPool({
+  // ORACLE_POOL_SIMPLES=1 volta à configuração de antes de hoje: só os dados de
+  // conexão e os padrões do node-oracledb (sem keepalive, ping curto e timeouts de conexão).
+  const simples = process.env.ORACLE_POOL_SIMPLES === '1';
+  const newPool = simples ? await oracledb.createPool({
+    ...cfg,
+    poolMax: envInt('ORACLE_POOL_MAX', 10),
+    poolPingInterval: oracledb.thin ? 60 : -1,
+  }) : await oracledb.createPool({
     ...cfg,
     poolMin: envInt('ORACLE_POOL_MIN', 1),
     poolMax: envInt('ORACLE_POOL_MAX', 10),
@@ -108,7 +115,11 @@ async function createPoolAndTest() {
     // Fecha conexões ociosas antes que firewall/servidor as derrube em silêncio
     poolTimeout: envInt('ORACLE_POOL_TIMEOUT', 60),
     // Testa a conexão ao tirá-la do pool se ficou ociosa por mais de N segundos
-    poolPingInterval: envInt('ORACLE_POOL_PING_INTERVAL', 30),
+    // Em modo thick o ping interno do pool (OCI) não respeita tempo limite: numa
+    // conexão morta pela rede ele trava até estourar o queueTimeout (NJS-040).
+    // Por isso, no thick o ping do pool fica desligado e a validação é feita em
+    // acquire() com conn.ping() limitado por callTimeout.
+    poolPingInterval: oracledb.thin ? envInt('ORACLE_POOL_PING_INTERVAL', 30) : -1,
     poolPingTimeout: envInt('ORACLE_POOL_PING_TIMEOUT_MS', 5000),
     // Não deixar requisições presas para sempre esperando conexão livre
     queueTimeout: envInt('ORACLE_QUEUE_TIMEOUT_MS', 30000),
@@ -152,6 +163,7 @@ async function initOracle() {
       if (!oracledb.thin && threads < pool.poolMax) {
         console.warn(`⚠ UV_THREADPOOL_SIZE (${threads}) menor que poolMax (${pool.poolMax}) em modo thick: só ${threads} consultas rodam ao mesmo tempo. Inicie com "npm run dev" (nodemon.json) ou defina UV_THREADPOOL_SIZE=16 antes de iniciar o Node.`);
       }
+      if (process.env.ORACLE_POOL_SIMPLES === '1') console.log('ℹ Pool Oracle em modo simples (ORACLE_POOL_SIMPLES=1)');
       console.log(`✓ Oracle conectado (modo ${oracledb.thin ? 'thin' : 'thick'}, poolMax ${pool.poolMax}, UV_THREADPOOL_SIZE ${process.env.UV_THREADPOOL_SIZE || 4})`);
     } catch (err) {
       console.error('✗ Erro ao conectar Oracle:', err.message, '- nova tentativa em breve');
@@ -184,6 +196,28 @@ function noteFailure(err) {
   }
 }
 
+// Pega conexão do pool e confirma que ela responde, com tempo limite curto.
+// Conexão que não responde (morta por firewall/rede) é descartada e troca-se por outra.
+async function getValidConnection() {
+  const tentativas = envInt('ORACLE_VALIDATE_ATTEMPTS', 3);
+  const limite = envInt('ORACLE_VALIDATE_TIMEOUT_MS', 3000);
+  let ultimoErro;
+  for (let i = 0; i < tentativas; i++) {
+    const conn = await pool.getConnection();
+    if (limite <= 0 || typeof conn.ping !== 'function') return conn;
+    try {
+      conn.callTimeout = limite;
+      await conn.ping();
+      return conn;
+    } catch (err) {
+      ultimoErro = err;
+      console.warn(`⚠ Conexão Oracle não respondeu ao ping (${err.code || err.message}); descartando e pegando outra`);
+      try { await conn.close({ drop: true }); } catch (_) { /* já inutilizada */ }
+    }
+  }
+  throw ultimoErro;
+}
+
 async function acquire(opts = {}) {
   if (!pool) {
     await initOracle();
@@ -194,7 +228,7 @@ async function acquire(opts = {}) {
   let conn;
   let ok = false;
   try {
-    conn = await pool.getConnection();
+    conn = await getValidConnection();
     ok = true;
   } finally {
     const ms = Date.now() - inicio;

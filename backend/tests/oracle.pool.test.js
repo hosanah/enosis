@@ -94,3 +94,29 @@ test('run() devolve erro ao callback quando não consegue conexão', async () =>
   await ora.closeOracle();
   delete process.env.ORACLE_RECONNECT_INTERVAL_MS;
 });
+
+test('conexão que não responde ao ping é descartada e outra é usada', async () => {
+  const state = { closed: [], pings: 0 };
+  oracledb.createPool = async (cfg) => {
+    state.cfg = cfg;
+    return {
+      connectionsOpen: 2,
+      connectionsInUse: 0,
+      async getConnection() {
+        const n = ++state.pings;
+        return {
+          async ping() { if (n === 2) throw Object.assign(new Error('DPI-1067: call timeout of 3000 ms exceeded'), { code: 'DPI-1067' }); },
+          async execute() { return { rows: [{ OK: n }] }; },
+          async close(opts) { state.closed.push(opts || null); },
+        };
+      },
+      async close() {},
+    };
+  };
+  const ora = freshOracle();
+  await ora.initOracle(); // conexão 1: teste do pool
+  const r = await ora.getOracle().query('SELECT 1 FROM t', []);
+  assert.deepEqual(r.rows, [{ OK: 3 }]);
+  assert.ok(state.closed.some((o) => o && o.drop === true), 'conexão morta descartada');
+  await ora.closeOracle();
+});
