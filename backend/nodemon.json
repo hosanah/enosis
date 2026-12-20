@@ -1,0 +1,7 @@
+{
+  "watch": ["server.js", "config", "routes", "middleware", "services"],
+  "ext": "js",
+  "env": {
+    "UV_THREADPOOL_SIZE": "16"
+  }
+}
