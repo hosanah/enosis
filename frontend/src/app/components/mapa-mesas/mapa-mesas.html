@@ -3,7 +3,7 @@
     <div class="titulo">
       <img src="logotipo.png" alt="" class="logo" />
       <div>
-        <h1>Mapa de mesas</h1>
+        <h1>Mapa de mesas · {{ nomeEvento() }}</h1>
         @if (atualizadoEm(); as hora) {
           <small>Atualizado às {{ hora | date: 'HH:mm:ss' }}</small>
         }

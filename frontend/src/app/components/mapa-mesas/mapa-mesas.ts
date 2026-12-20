@@ -2,7 +2,7 @@
  * Mapa público de mesas (sem login).
  * Mostra o mapa do evento com as mesas marcadas (vermelho) e parcialmente marcadas (azul).
  * As posições das mesas vêm de /mapa/mesas.json (extraídas do PDF do mapa)
- * e a ocupação vem da rota pública da API, atualizada a cada 30 segundos.
+ * e a ocupação vem da rota pública da API, atualizada a cada 5 segundos.
  */
 import { Component, ElementRef, OnDestroy, OnInit, ViewChild, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
@@ -40,7 +40,9 @@ interface MesaNoMapa extends PosicaoMesa {
   total: number;
 }
 
-const INTERVALO_ATUALIZACAO_MS = 30000;
+const INTERVALO_ATUALIZACAO_MS = 5000;
+
+const NOMES_EVENTO: Record<string, string> = { natal: 'Natal', anonovo: 'Ano Novo' };
 const ZOOM_MIN = 1;
 const ZOOM_MAX = 8;
 
@@ -59,6 +61,7 @@ export class MapaMesasComponent implements OnInit, OnDestroy {
   @ViewChild('svgEl', { static: true }) svgEl!: ElementRef<SVGSVGElement>;
 
   readonly evento = signal<string>('anonovo');
+  readonly nomeEvento = computed(() => NOMES_EVENTO[this.evento()] ?? this.evento());
   readonly layout = signal<LayoutMapa | null>(null);
   readonly ocupacao = signal<Map<number, OcupacaoMesa>>(new Map());
   readonly atualizadoEm = signal<Date | null>(null);
@@ -76,7 +79,7 @@ export class MapaMesasComponent implements OnInit, OnDestroy {
       return {
         ...m,
         rotulo: String(m.numero).padStart(2, '0'),
-        status: o?.status ?? 'livre',
+        status: o ? this.calcularStatus(o.ocupados, o.quantidadetotal) : 'livre',
         ocupados: o?.ocupados ?? 0,
         total: o?.quantidadetotal ?? 0
       };
@@ -94,12 +97,13 @@ export class MapaMesasComponent implements OnInit, OnDestroy {
   });
 
   private timer: ReturnType<typeof setInterval> | null = null;
+  private carregando = false;
   private ponteiros = new Map<number, { x: number; y: number }>();
   private distanciaPinca = 0;
   private arrastou = false;
 
   ngOnInit(): void {
-    const evento = this.route.snapshot.paramMap.get('evento');
+    const evento = this.route.snapshot.data['evento'] ?? this.route.snapshot.paramMap.get('evento');
     if (evento) this.evento.set(evento);
 
     this.http.get<LayoutMapa>('mapa/mesas.json').subscribe({
@@ -119,6 +123,8 @@ export class MapaMesasComponent implements OnInit, OnDestroy {
   }
 
   carregarOcupacao(): void {
+    if (this.carregando) return;
+    this.carregando = true;
     this.http
       .get<{ data: OcupacaoMesa[]; atualizadoEm: string }>(
         `${environment.apiUrl}/publico/mapa-mesas/${this.evento()}`
@@ -130,8 +136,12 @@ export class MapaMesasComponent implements OnInit, OnDestroy {
           this.ocupacao.set(mapa);
           this.atualizadoEm.set(new Date(resp.atualizadoEm || Date.now()));
           this.erro.set(null);
+          this.carregando = false;
         },
-        error: () => this.erro.set('Não foi possível atualizar a ocupação das mesas. Tentando de novo em instantes.')
+        error: () => {
+          this.erro.set('Não foi possível atualizar a ocupação das mesas. Tentando de novo em instantes.');
+          this.carregando = false;
+        }
       });
   }
 
@@ -225,6 +235,13 @@ export class MapaMesasComponent implements OnInit, OnDestroy {
 
   fecharDetalhe(): void {
     if (!this.arrastou) this.selecionada.set(null);
+  }
+
+  private calcularStatus(ocupados: number, total: number): StatusMesa {
+    const o = Number(ocupados) || 0;
+    const t = Number(total) || 0;
+    if (o <= 0) return 'livre';
+    return t > 0 && o < t ? 'parcial' : 'marcada';
   }
 
   trackMesa = (_: number, m: MesaNoMapa) => m.numero;

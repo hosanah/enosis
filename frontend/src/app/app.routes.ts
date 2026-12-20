@@ -20,11 +20,18 @@ export const routes: Routes = [
     loadComponent: () => import('./components/reset-password/reset-password').then(m => m.ResetPasswordComponent)
   },
 
-  // Mapa público de mesas (sem login). Ex.: /mapa-mesas ou /mapa-mesas/natal
+  // Mapas públicos de mesas (sem login), um por base: Natal e Ano Novo
   {
-    path: 'mapa-mesas',
+    path: 'mapa-natal',
+    data: { evento: 'natal' },
     loadComponent: () => import('./components/mapa-mesas/mapa-mesas').then(m => m.MapaMesasComponent)
   },
+  {
+    path: 'mapa-ano-novo',
+    data: { evento: 'anonovo' },
+    loadComponent: () => import('./components/mapa-mesas/mapa-mesas').then(m => m.MapaMesasComponent)
+  },
+  { path: 'mapa-mesas', redirectTo: 'mapa-ano-novo', pathMatch: 'full' },
   {
     path: 'mapa-mesas/:evento',
     loadComponent: () => import('./components/mapa-mesas/mapa-mesas').then(m => m.MapaMesasComponent)

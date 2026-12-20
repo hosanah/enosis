@@ -51,9 +51,18 @@ const limiter = rateLimit({
   max: 100, // máximo 100 requisições por IP por janela de tempo
   message: {
     error: 'Muitas requisições deste IP, tente novamente em 15 minutos.'
-  }
+  },
+  // O mapa público atualiza sozinho a cada 5s e tem limite próprio (publicoLimiter)
+  skip: (req) => req.path.startsWith('/publico/')
 });
 app.use(limiter);
+
+// Rate limiting do mapa público de mesas (atualização automática a cada 5s por tela aberta)
+const publicoLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 600,
+  message: { error: 'Muitas requisições ao mapa de mesas, tente novamente em instantes.' }
+});
 
 // Rate limiting específico para login
 const loginLimiter = rateLimit({
@@ -133,7 +142,7 @@ app.use('/natal/relatorios', authenticateToken, requireDomainDb, natalRelatorios
 app.use('/anonovo', authenticateToken, requireDomainDb, anonovoRoutes);
 app.use('/anonovo/relatorios', authenticateToken, requireDomainDb, anonovoRelatoriosRoutes);
 // Rota pública (sem login): ocupação das mesas para o mapa interativo
-app.use('/publico', requireDomainDb, mapaPublicoRoutes);
+app.use('/publico', publicoLimiter, requireDomainDb, mapaPublicoRoutes);
 
 // Rota para servir arquivos estáticos (se necessário)
 app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
