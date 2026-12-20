@@ -1,0 +1,82 @@
+<div class="mapa-page">
+  <header class="mapa-header">
+    <div class="titulo">
+      <img src="logotipo.png" alt="" class="logo" />
+      <div>
+        <h1>Mapa de mesas</h1>
+        @if (atualizadoEm(); as hora) {
+          <small>Atualizado às {{ hora | date: 'HH:mm:ss' }}</small>
+        }
+      </div>
+    </div>
+
+    <ul class="legenda">
+      <li><span class="bola marcada"></span> Marcada <strong>{{ totalMarcadas() }}</strong></li>
+      <li><span class="bola parcial"></span> Parcial <strong>{{ totalParciais() }}</strong></li>
+      <li><span class="bola livre"></span> Livre <strong>{{ totalLivres() }}</strong></li>
+    </ul>
+
+    <form class="busca" (ngSubmit)="buscarMesa()">
+      <input type="number" inputmode="numeric" min="1" placeholder="Nº da mesa" [(ngModel)]="busca" name="busca" />
+      <button type="submit">Buscar</button>
+    </form>
+  </header>
+
+  @if (erro(); as msg) {
+    <div class="aviso">{{ msg }}</div>
+  }
+
+  <div class="mapa-wrap">
+    <svg
+      #svgEl
+      class="mapa"
+      [attr.viewBox]="viewBoxAttr()"
+      preserveAspectRatio="xMidYMid meet"
+      (wheel)="onWheel($event)"
+      (pointerdown)="onPointerDown($event)"
+      (pointermove)="onPointerMove($event)"
+      (pointerup)="onPointerUp($event)"
+      (pointercancel)="onPointerUp($event)"
+      (click)="fecharDetalhe()"
+    >
+      @if (layout(); as l) {
+        <image [attr.href]="'mapa/' + l.imagem" x="0" y="0" [attr.width]="l.largura" [attr.height]="l.altura" />
+
+        @for (m of mesasComMarcacao(); track m.numero) {
+          <g class="mesa" [class.marcada]="m.status === 'marcada'" [class.parcial]="m.status === 'parcial'"
+             [class.selecionada]="m.numero === selecionada()" (click)="selecionar(m.numero, $event)">
+            <circle [attr.cx]="m.x" [attr.cy]="m.y" r="7" />
+            <text [attr.x]="m.x" [attr.y]="m.y">{{ m.rotulo }}</text>
+          </g>
+        }
+
+        <!-- área de clique das mesas livres, para mostrar o detalhe -->
+        @for (m of mesas(); track m.numero) {
+          @if (m.status === 'livre') {
+            <circle class="alvo" [class.selecionada]="m.numero === selecionada()" [attr.cx]="m.x" [attr.cy]="m.y" r="7"
+                    (click)="selecionar(m.numero, $event)" />
+          }
+        }
+      }
+    </svg>
+
+    <div class="zoom">
+      <button type="button" (click)="zoom(1.5)" aria-label="Aproximar">+</button>
+      <button type="button" (click)="zoom(1 / 1.5)" aria-label="Afastar">−</button>
+      <button type="button" (click)="resetarZoom()" aria-label="Ver mapa inteiro">⤢</button>
+    </div>
+
+    @if (mesaSelecionada(); as m) {
+      <div class="detalhe">
+        <strong>Mesa {{ m.rotulo }}</strong>
+        <span class="status" [class]="m.status">
+          {{ m.status === 'marcada' ? 'Marcada' : m.status === 'parcial' ? 'Parcialmente marcada' : 'Livre' }}
+        </span>
+        @if (m.total) {
+          <span>{{ m.ocupados }} de {{ m.total }} lugares ocupados</span>
+        }
+        <button type="button" class="fechar" (click)="selecionada.set(null)" aria-label="Fechar">×</button>
+      </div>
+    }
+  </div>
+</div>
