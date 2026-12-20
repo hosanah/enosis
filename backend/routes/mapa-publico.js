@@ -14,6 +14,13 @@ function statusDaMesa(ocupados, total) {
   return 'marcada';
 }
 
+// Aceita NUMMESA numérico ou texto ("001", "Mesa 12") e devolve só o número
+function numeroDaMesa(valor) {
+  if (typeof valor === 'number') return valor;
+  const digitos = String(valor ?? '').match(/\d+/);
+  return digitos ? Number(digitos[0]) : null;
+}
+
 // GET /publico/mapa-mesas/:evento - ocupação das mesas para o mapa público
 router.get('/mapa-mesas/:evento', async (req, res) => {
   const tabelas = TABELAS[req.params.evento];
@@ -29,7 +36,7 @@ router.get('/mapa-mesas/:evento', async (req, res) => {
         FROM ${tabelas.mesa} EM`;
     const { rows } = await getOracle().query(sql, []);
     const data = (rows || []).map((r) => {
-      const nummesa = Number(r.NUMMESA ?? r.nummesa);
+      const nummesa = numeroDaMesa(r.NUMMESA ?? r.nummesa);
       const ocupados = Number(r.OCUPADOS ?? r.ocupados ?? 0);
       const quantidadetotal = Number(r.QUANTIDADETOTAL ?? r.quantidadetotal ?? 0);
       return { nummesa, ocupados, quantidadetotal, status: statusDaMesa(ocupados, quantidadetotal) };
@@ -44,3 +51,4 @@ router.get('/mapa-mesas/:evento', async (req, res) => {
 
 module.exports = router;
 module.exports.statusDaMesa = statusDaMesa;
+module.exports.numeroDaMesa = numeroDaMesa;
