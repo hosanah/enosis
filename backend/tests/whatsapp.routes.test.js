@@ -59,6 +59,8 @@ test('rotas cobrem configuração, prévia e envio simulado pela Evolution Go', 
     assert.match(template, /\{\{hospede\}\}/);
   }
   assert.match(initial.data.templates.natal[0], /Seu Natal está confirmado/);
+  assert.equal(initial.data.voucher.natal.mensagem, 'A família Enotel deseja um Feliz Natal!');
+  assert.equal(initial.data.voucher.anonovo.titulo, 'Voucher de Mesa - Ano Novo');
   assert.equal(initial.data.evolutionConfigured, true);
 
   const created = await request('/instance', { method: 'POST' }).then((response) => response.json());
@@ -83,6 +85,11 @@ test('rotas cobrem configuração, prévia e envio simulado pela Evolution Go', 
   const updated = await request('/config', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'both', templates: { natal: ['Olá {{hospede}}', 'Oi {{hospede}}, mesa {{mesa}}'], anonovo: ['Oi {{hospede}}'] } }) }).then((response) => response.json());
   assert.equal(updated.data.action, 'both');
   assert.deepEqual(updated.data.templates.natal, ['Olá {{hospede}}', 'Oi {{hospede}}, mesa {{mesa}}']);
+  assert.equal(updated.data.voucher.natal.titulo, 'Voucher de Mesa');
+  const voucherSalvo = await request('/config', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'both', templates: updated.data.templates, voucher: { natal: { titulo: 'Seu lugar no Natal', mensagem: 'Linha 1\nLinha 2' }, anonovo: { titulo: 'Réveillon', mensagem: 'Feliz 2027!' } } }) }).then((response) => response.json());
+  assert.deepEqual(voucherSalvo.data.voucher, { natal: { titulo: 'Seu lugar no Natal', mensagem: 'Linha 1\nLinha 2' }, anonovo: { titulo: 'Réveillon', mensagem: 'Feliz 2027!' } });
+  const voucherSemTitulo = await request('/config', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'both', templates: updated.data.templates, voucher: { natal: { titulo: ' ', mensagem: '' } } }) });
+  assert.equal(voucherSemTitulo.status, 400);
   const semTemplate = await request('/config', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'both', templates: { natal: [], anonovo: ['x'] } }) });
   assert.equal(semTemplate.status, 400);
 
