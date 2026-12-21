@@ -11,6 +11,7 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { CardModule } from 'primeng/card';
 import { ReservaNatalService } from '../../services/reserva-natal.service';
 import { WhatsAppConfirmationComponent } from '../whatsapp/whatsapp-confirmation';
+import { VoucherTexts, WhatsAppService } from '../../services/whatsapp.service';
 
 type Reserva = {
   id: number;
@@ -99,7 +100,8 @@ export class ReservaNatalComponent implements OnInit {
     private fb: FormBuilder,
     private service: ReservaNatalService,
     private messageService: MessageService,
-    private confirmationService: ConfirmationService
+    private confirmationService: ConfirmationService,
+    private whatsapp: WhatsAppService
   ) {
     this.filtroForm = this.fb.group({
       dataCheckin: [null],
@@ -114,8 +116,23 @@ export class ReservaNatalComponent implements OnInit {
     });
   }
 
+  // Título e mensagem do voucher impresso, editáveis na tela do WhatsApp.
+  voucherTextos: VoucherTexts = { titulo: 'Voucher de Mesa', mensagem: 'A família Enotel deseja um Feliz Natal!' };
+
   ngOnInit(): void {
     this.carregarMesas();
+    this.carregarTextosVoucher();
+  }
+
+  carregarTextosVoucher(): void {
+    this.whatsapp.getConfig().subscribe({
+      next: ({ data }) => { if (data?.voucher?.natal) this.voucherTextos = data.voucher.natal; },
+      error: () => {}
+    });
+  }
+
+  private escapeHtml(value: string): string {
+    return String(value || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
   }
 
   carregarMesas(): void {
@@ -314,6 +331,8 @@ export class ReservaNatalComponent implements OnInit {
     const hospede = (item?.nome_hospede || `Reserva ${item?.numreserva || ''}`).trim();
     const pessoas = item?.quantidade ?? item?.reservas ?? 0;
     const observacoes = item?.observacoes ?? '';
+    const voucherTitulo = this.escapeHtml(this.voucherTextos.titulo);
+    const voucherMensagem = this.escapeHtml(this.voucherTextos.mensagem).replace(/\n/g, '<br>');
 
     const css = `
       body {
@@ -368,7 +387,7 @@ export class ReservaNatalComponent implements OnInit {
         </head>
         <body>
           <div class="voucher-card">
-            <h3 class="voucher-title">Voucher de Mesa</h3>
+            <h3 class="voucher-title">${voucherTitulo}</h3>
             <div class="voucher-field"><strong>Mesa:</strong> ${mesaNumero}</div>
             <div class="voucher-field"><strong>Apartamento:</strong> ${coduh}</div>
             <div class="voucher-field"><strong>Hospede:</strong> ${hospede}</div>
@@ -385,7 +404,7 @@ export class ReservaNatalComponent implements OnInit {
               <li><b>Entrada pela Piscina de Ondas</b></li>
               <li>Mesas 157 a 335</li>
             </ul>
-            <div class="voucher-footer-msg">A familia Enotel deseja um Feliz Natal!</div>
+            ${voucherMensagem ? `<div class="voucher-footer-msg">${voucherMensagem}</div>` : ''}
           </div>        
         </body>
       </html>

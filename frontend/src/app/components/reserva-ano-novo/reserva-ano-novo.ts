@@ -11,6 +11,7 @@ import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { CardModule } from 'primeng/card';
 import { ReservaAnoNovoService } from '../../services/reserva-ano-novo.service';
 import { WhatsAppConfirmationComponent } from '../whatsapp/whatsapp-confirmation';
+import { VoucherTexts, WhatsAppService } from '../../services/whatsapp.service';
 
 type Reserva = {
   id: number;
@@ -123,7 +124,8 @@ export class ReservaAnoNovoComponent implements OnInit {
     private fb: FormBuilder,
     private service: ReservaAnoNovoService,
     private messageService: MessageService,
-    private confirmationService: ConfirmationService
+    private confirmationService: ConfirmationService,
+    private whatsapp: WhatsAppService
   ) {
     this.filtroForm = this.fb.group({
       dataCheckin: [null],
@@ -138,8 +140,23 @@ export class ReservaAnoNovoComponent implements OnInit {
     });
   }
 
+  // Título e mensagem do voucher impresso, editáveis na tela do WhatsApp.
+  voucherTextos: VoucherTexts = { titulo: 'Voucher de Mesa - Ano Novo', mensagem: 'A família Enotel deseja um Feliz 2027!' };
+
   ngOnInit(): void {
     this.carregarMesas();
+    this.carregarTextosVoucher();
+  }
+
+  carregarTextosVoucher(): void {
+    this.whatsapp.getConfig().subscribe({
+      next: ({ data }) => { if (data?.voucher?.anonovo) this.voucherTextos = data.voucher.anonovo; },
+      error: () => {}
+    });
+  }
+
+  private escapeHtml(value: string): string {
+    return String(value || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' } as Record<string, string>)[c]);
   }
 
   carregarMesas(): void {
@@ -575,6 +592,8 @@ export class ReservaAnoNovoComponent implements OnInit {
     const hospede = (item?.nome_hospede || `Reserva ${item?.numreserva || ''}`).trim();
     const pessoas = item?.quantidade ?? item?.reservas ?? 0;
     const observacoes = item?.observacoes ?? '';
+    const voucherTitulo = this.escapeHtml(this.voucherTextos.titulo);
+    const voucherMensagem = this.escapeHtml(this.voucherTextos.mensagem).replace(/\n/g, '<br>');
     const numeroMesaInt = Number(mesaNumero);
     const instrucoes = this.getInstrucoesDeAcesso(numeroMesaInt);
     const instrucoesHtml =
@@ -635,7 +654,7 @@ export class ReservaAnoNovoComponent implements OnInit {
         </head>
         <body>
           <div class="voucher-card">
-            <h3 class="voucher-title">Voucher de Mesa - Ano Novo</h3>
+            <h3 class="voucher-title">${voucherTitulo}</h3>
             <div class="voucher-field"><strong>Mesa:</strong> ${mesaNumero}</div>
             <div class="voucher-field"><strong>Apartamento:</strong> ${coduh}</div>
             <div class="voucher-field"><strong>Hospede:</strong> ${hospede}</div>
@@ -648,7 +667,7 @@ export class ReservaAnoNovoComponent implements OnInit {
             <ul class="voucher-orientacao">
               ${instrucoesHtml}
             </ul>
-            <div class="voucher-footer-msg">A familia Enotel deseja um Feliz 2026!</div>
+            ${voucherMensagem ? `<div class="voucher-footer-msg">${voucherMensagem}</div>` : ''}
           </div>               
         </body>
       </html>

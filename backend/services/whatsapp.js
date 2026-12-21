@@ -120,6 +120,13 @@ Vamos celebrar juntos a chegada de 2027. Agradecemos pela confiança! 🍾🎉`
 };
 const MAX_TEMPLATES_PER_EVENT = 10;
 
+// Textos do voucher impresso (título e mensagem final), editáveis na tela do WhatsApp.
+const DEFAULT_VOUCHER_TEXTS = {
+  natal: { titulo: 'Voucher de Mesa', mensagem: 'A família Enotel deseja um Feliz Natal!' },
+  anonovo: { titulo: 'Voucher de Mesa - Ano Novo', mensagem: 'A família Enotel deseja um Feliz 2027!' }
+};
+const VOUCHER_COLUMNS = { natal: ['voucher_natal_titulo', 'voucher_natal_mensagem'], anonovo: ['voucher_anonovo_titulo', 'voucher_anonovo_mensagem'] };
+
 function withClosingLine(template) {
   const text = String(template || '').trim();
   if (!text || /responder\s+\*?ok\*?/i.test(text)) return text;
@@ -276,6 +283,13 @@ async function initWhatsApp(db) {
     conteudo TEXT NOT NULL,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`);
+  const settingsColumns = await dbAll(db, 'PRAGMA table_info(whatsapp_settings)');
+  for (const [evento, [tituloCol, mensagemCol]] of Object.entries(VOUCHER_COLUMNS)) {
+    if (!settingsColumns.some((column) => column.name === tituloCol)) await dbRun(db, `ALTER TABLE whatsapp_settings ADD COLUMN ${tituloCol} TEXT`);
+    if (!settingsColumns.some((column) => column.name === mensagemCol)) await dbRun(db, `ALTER TABLE whatsapp_settings ADD COLUMN ${mensagemCol} TEXT`);
+    await dbRun(db, `UPDATE whatsapp_settings SET ${tituloCol} = COALESCE(${tituloCol}, ?), ${mensagemCol} = COALESCE(${mensagemCol}, ?) WHERE id = 1`,
+      [DEFAULT_VOUCHER_TEXTS[evento].titulo, DEFAULT_VOUCHER_TEXTS[evento].mensagem]);
+  }
   await seedWhatsAppTemplates(db);
   await dbRun(db, `CREATE TABLE IF NOT EXISTS whatsapp_instance (
     id INTEGER PRIMARY KEY CHECK (id = 1), name TEXT NOT NULL UNIQUE,
@@ -481,10 +495,15 @@ async function getWhatsAppTemplates(db) {
 }
 
 async function getWhatsAppSettings(db) {
-  const row = await dbGet(db, 'SELECT action FROM whatsapp_settings WHERE id = 1');
+  const row = await dbGet(db, 'SELECT * FROM whatsapp_settings WHERE id = 1');
   const templates = await getWhatsAppTemplates(db);
+  const voucher = {};
+  for (const [evento, [tituloCol, mensagemCol]] of Object.entries(VOUCHER_COLUMNS)) {
+    voucher[evento] = { titulo: row?.[tituloCol] || DEFAULT_VOUCHER_TEXTS[evento].titulo, mensagem: row?.[mensagemCol] || DEFAULT_VOUCHER_TEXTS[evento].mensagem };
+  }
   return {
     action: row?.action || 'print',
+    voucher,
     templates: {
       natal: templates.natal.length ? templates.natal : [withClosingLine(DEFAULT_TEMPLATES.natal)],
       anonovo: templates.anonovo.length ? templates.anonovo : [withClosingLine(DEFAULT_TEMPLATES.anonovo)]
@@ -540,8 +559,21 @@ async function saveWhatsAppSettings(db, input = {}) {
   if (!action) throw new Error('Ação inválida. Use print, send ou both.');
   const templates = input.templates || {};
   const lists = { natal: normalizeTemplateList(templates.natal, 'Natal'), anonovo: normalizeTemplateList(templates.anonovo, 'Ano-Novo') };
+  // Voucher é opcional no payload (telas antigas não mandam): mantém o que está salvo.
+  const current = await getWhatsAppSettings(db);
+  const voucher = {};
+  for (const evento of ['natal', 'anonovo']) {
+    const label = evento === 'natal' ? 'Natal' : 'Ano-Novo';
+    const titulo = String(input.voucher?.[evento]?.titulo ?? current.voucher[evento].titulo).trim();
+    const mensagem = String(input.voucher?.[evento]?.mensagem ?? current.voucher[evento].mensagem).trim();
+    if (!titulo || titulo.length > 120) throw new Error(`Informe o título do voucher de ${label} com até 120 caracteres.`);
+    if (mensagem.length > 1000) throw new Error(`A mensagem do voucher de ${label} deve ter até 1000 caracteres.`);
+    voucher[evento] = { titulo, mensagem };
+  }
   await dbRun(db, 'BEGIN TRANSACTION');
   try {
+    await dbRun(db, `UPDATE whatsapp_settings SET voucher_natal_titulo = ?, voucher_natal_mensagem = ?, voucher_anonovo_titulo = ?, voucher_anonovo_mensagem = ? WHERE id = 1`,
+      [voucher.natal.titulo, voucher.natal.mensagem, voucher.anonovo.titulo, voucher.anonovo.mensagem]);
     // As colunas antigas guardam o primeiro template, por compatibilidade.
     await dbRun(db, `UPDATE whatsapp_settings SET action = ?, template_natal = ?, template_anonovo = ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1`,
       [action, lists.natal[0], lists.anonovo[0]]);
@@ -559,4 +591,4 @@ async function saveWhatsAppSettings(db, input = {}) {
   return getWhatsAppSettings(db);
 }
 
-module.exports = { DEFAULT_TEMPLATES, TEMPLATE_VARIATIONS, CLOSING_LINE, withClosingLine, pickTemplateIndex, getWhatsAppTemplates, MANAGED_INSTANCE_NAME, normalizePhone, renderTemplate, buildVoucherText, sendEvolutionMessage, checkWhatsAppNumber, typingDelayMs, enqueueSend, messageIdFrom, findRecentSuccessfulSend, initWhatsApp, getWhatsAppSettings, saveWhatsAppSettings, createWhatsAppSendLog, updateWhatsAppSendLog, listWhatsAppSendLogs, getEvolutionConfig, evolutionRequest, getManagedInstance, createManagedInstance, getManagedInstanceStatus, deleteManagedInstance };
+module.exports = { DEFAULT_TEMPLATES, DEFAULT_VOUCHER_TEXTS, TEMPLATE_VARIATIONS, CLOSING_LINE, withClosingLine, pickTemplateIndex, getWhatsAppTemplates, MANAGED_INSTANCE_NAME, normalizePhone, renderTemplate, buildVoucherText, sendEvolutionMessage, checkWhatsAppNumber, typingDelayMs, enqueueSend, messageIdFrom, findRecentSuccessfulSend, initWhatsApp, getWhatsAppSettings, saveWhatsAppSettings, createWhatsAppSendLog, updateWhatsAppSendLog, listWhatsAppSendLogs, getEvolutionConfig, evolutionRequest, getManagedInstance, createManagedInstance, getManagedInstanceStatus, deleteManagedInstance };

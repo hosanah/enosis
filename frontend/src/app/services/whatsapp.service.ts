@@ -5,10 +5,16 @@ import { environment } from '../../environments/environment';
 export interface WhatsAppConfig {
   action: 'print' | 'send' | 'both';
   templates: { natal: string[]; anonovo: string[] };
+  voucher: { natal: VoucherTexts; anonovo: VoucherTexts };
   evolutionConfigured: boolean;
   instanceExists: boolean;
   instanceName: string | null;
   instanceStatus: string;
+}
+
+export interface VoucherTexts {
+  titulo: string;
+  mensagem: string;
 }
 
 export interface WhatsAppPreview {
@@ -48,7 +54,7 @@ export class WhatsAppService {
   private readonly api = `${environment.apiUrl}/whatsapp`;
   constructor(private http: HttpClient) {}
   getConfig() { return this.http.get<{ data: WhatsAppConfig }>(`${this.api}/config`); }
-  saveConfig(config: Pick<WhatsAppConfig, 'action' | 'templates'>) { return this.http.put<{ data: WhatsAppConfig }>(`${this.api}/config`, config); }
+  saveConfig(config: Pick<WhatsAppConfig, 'action' | 'templates'> & Partial<Pick<WhatsAppConfig, 'voucher'>>) { return this.http.put<{ data: WhatsAppConfig }>(`${this.api}/config`, config); }
   createInstance() { return this.http.post<{ data: ManagedWhatsAppInstance }>(`${this.api}/instance`, {}); }
   getInstanceStatus() { return this.http.get<{ data: ManagedWhatsAppInstance }>(`${this.api}/instance/status`); }
   deleteInstance() { return this.http.delete<{ ok: boolean; deleted: boolean }>(`${this.api}/instance`); }
