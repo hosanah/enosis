@@ -35,16 +35,16 @@ test('monta voucher com dados principais da marcação', () => {
   assert.match(voucher, /Apartamento: A12/);
 });
 
-test('envia mensagem à Evolution com instância e chave configuradas', async () => {
+test('envia texto à Evolution Go com o token da instância', async () => {
   let request;
   const result = await sendEvolutionMessage({ baseUrl: 'https://evolution.local', instance: 'hotel', apiKey: 'secret', phone: '5581999991234', text: 'Olá' }, async (url, options) => {
     request = { url, options };
-    return { ok: true, json: async () => ({ key: { id: 'm1' } }) };
+    return { ok: true, json: async () => ({ message: 'success', data: { Info: { ID: 'm1' } } }) };
   });
-  assert.equal(request.url, 'https://evolution.local/message/sendText/hotel');
+  assert.equal(request.url, 'https://evolution.local/send/text');
   assert.equal(request.options.headers.apikey, 'secret');
   assert.deepEqual(JSON.parse(request.options.body), { number: '5581999991234', text: 'Olá' });
-  assert.equal(result.key.id, 'm1');
+  assert.equal(result.data.Info.ID, 'm1');
 });
 
 test('propaga erro HTTP da Evolution sem fingir envio bem-sucedido', async () => {
@@ -57,4 +57,40 @@ test('telefone já normalizado com + não ganha 55 de novo (número dos EUA)', (
   assert.equal(primeira, '12487590437');
   assert.equal(normalizePhone(`+${primeira}`), '12487590437');
   assert.equal(normalizePhone(`+${normalizePhone('11987654321')}`), '5511987654321');
+});
+
+test('fila de envio respeita o intervalo mínimo entre conversas', async () => {
+  const { enqueueSend } = require('../services/whatsapp');
+  process.env.WHATSAPP_MIN_INTERVAL_MS = '150';
+  const starts = [];
+  await Promise.all([1, 2, 3].map(() => enqueueSend(async () => { starts.push(Date.now()); })));
+  delete process.env.WHATSAPP_MIN_INTERVAL_MS;
+  assert.equal(starts.length, 3);
+  assert.ok(starts[1] - starts[0] >= 140);
+  assert.ok(starts[2] - starts[1] >= 140);
+});
+
+test('sorteia o índice do template dentro da lista', () => {
+  const { pickTemplateIndex } = require('../services/whatsapp');
+  assert.equal(pickTemplateIndex(['a', 'b', 'c'], () => 0), 0);
+  assert.equal(pickTemplateIndex(['a', 'b', 'c'], () => 0.99), 2);
+  assert.equal(pickTemplateIndex([], () => 0.5), -1);
+});
+
+test('migração preserva o template salvo e acrescenta variações com o convite para responder OK', async () => {
+  const sqlite3 = require('sqlite3').verbose();
+  const { initWhatsApp, getWhatsAppSettings, TEMPLATE_VARIATIONS } = require('../services/whatsapp');
+  const db = new sqlite3.Database(':memory:');
+  const run = (sql, params = []) => new Promise((resolve, reject) => db.run(sql, params, (error) => error ? reject(error) : resolve()));
+  await run(`CREATE TABLE whatsapp_settings (id INTEGER PRIMARY KEY CHECK (id = 1), action TEXT NOT NULL DEFAULT 'print',
+    template_natal TEXT NOT NULL, template_anonovo TEXT NOT NULL, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`);
+  await run(`INSERT INTO whatsapp_settings (id, action, template_natal, template_anonovo) VALUES (1, 'send', 'Texto personalizado {{hospede}}', 'Réveillon {{hospede}}')`);
+  await initWhatsApp(db);
+  await initWhatsApp(db); // segunda subida não duplica
+  const settings = await getWhatsAppSettings(db);
+  db.close();
+  assert.equal(settings.action, 'send');
+  assert.equal(settings.templates.natal.length, 1 + TEMPLATE_VARIATIONS.natal.length);
+  assert.equal(settings.templates.natal[0], 'Texto personalizado {{hospede}}\n\nPode responder *OK* se confirma a marcação. ✅');
+  assert.ok(settings.templates.anonovo.every((template) => template.endsWith('Pode responder *OK* se confirma a marcação. ✅')));
 });

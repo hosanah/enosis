@@ -4,11 +4,19 @@ import { environment } from '../../environments/environment';
 
 export interface WhatsAppConfig {
   action: 'print' | 'send' | 'both';
-  templates: { natal: string; anonovo: string };
+  templates: { natal: string[]; anonovo: string[] };
   evolutionConfigured: boolean;
   instanceExists: boolean;
   instanceName: string | null;
   instanceStatus: string;
+}
+
+export interface WhatsAppPreview {
+  telefone: string;
+  mensagem: string;
+  voucher: string;
+  templateIndex: number;
+  totalTemplates: number;
 }
 
 export interface ManagedWhatsAppInstance {
@@ -45,10 +53,10 @@ export class WhatsAppService {
   getInstanceStatus() { return this.http.get<{ data: ManagedWhatsAppInstance }>(`${this.api}/instance/status`); }
   deleteInstance() { return this.http.delete<{ ok: boolean; deleted: boolean }>(`${this.api}/instance`); }
   getSendLogs(page = 1, limit = 20) { return this.http.get<WhatsAppSendLogsPage>(`${this.api}/logs`, { params: { page, limit } }); }
-  preview(payload: { evento: string; data: Record<string, any>; telefone: string }) {
-    return this.http.post<{ data: { telefone: string; mensagem: string; voucher: string } }>(`${this.api}/preview`, payload);
+  preview(payload: { evento: string; data: Record<string, any>; telefone: string; templateIndex?: number }) {
+    return this.http.post<{ data: WhatsAppPreview }>(`${this.api}/preview`, payload);
   }
-  send(payload: { evento: string; data: Record<string, any>; telefone: string }) {
-    return this.http.post<{ ok: boolean; telefone: string; messageId: string | null; message: string }>(`${this.api}/send`, payload);
+  send(payload: { evento: string; data: Record<string, any>; telefone: string; templateIndex?: number }) {
+    return this.http.post<{ ok: boolean; telefone: string; messageId: string | null; templateIndex: number; message: string }>(`${this.api}/send`, payload);
   }
 }
