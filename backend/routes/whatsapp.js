@@ -1,6 +1,6 @@
 const express = require('express');
 const { getAuthDb } = require('../config/authdb');
-const { getWhatsAppSettings, saveWhatsAppSettings, normalizePhone, renderTemplate, buildVoucherText, buildVoucherPdf, sendEvolutionMessage, sendEvolutionDocument, checkWhatsAppNumber, typingDelayMs, enqueueSend, messageIdFrom, findRecentSuccessfulSend, getManagedInstance, createManagedInstance, getManagedInstanceStatus, deleteManagedInstance, createWhatsAppSendLog, updateWhatsAppSendLog, listWhatsAppSendLogs } = require('../services/whatsapp');
+const { getWhatsAppSettings, saveWhatsAppSettings, normalizePhone, renderTemplate, buildVoucherText, sendEvolutionMessage, checkWhatsAppNumber, pickTemplateIndex, typingDelayMs, enqueueSend, messageIdFrom, findRecentSuccessfulSend, getManagedInstance, createManagedInstance, getManagedInstanceStatus, deleteManagedInstance, createWhatsAppSendLog, updateWhatsAppSendLog, listWhatsAppSendLogs } = require('../services/whatsapp');
 
 const router = express.Router();
 const events = ['natal', 'anonovo'];
@@ -12,13 +12,18 @@ function getValues(data = {}) {
   };
 }
 
-async function createPreview(evento, data, phone, validatePhone = true) {
+// Sorteia um dos templates do evento. A prévia devolve o índice sorteado e o
+// envio usa o mesmo, para o hóspede receber exatamente o texto que o atendente viu.
+async function createPreview(evento, data, phone, validatePhone = true, templateIndex) {
   if (!events.includes(evento)) throw new Error('Evento inválido.');
   const settings = await getWhatsAppSettings(getAuthDb());
+  const templates = settings.templates[evento];
+  const requested = Number.parseInt(templateIndex, 10);
+  const index = Number.isInteger(requested) && requested >= 0 && requested < templates.length ? requested : pickTemplateIndex(templates);
   const telefone = validatePhone ? normalizePhone(phone) : String(phone || '').trim();
-  const mensagem = renderTemplate(settings.templates[evento], getValues(data));
+  const mensagem = renderTemplate(templates[index], getValues(data));
   const voucher = buildVoucherText({ ...data, evento });
-  return { telefone, mensagem, voucher };
+  return { telefone, mensagem, voucher, templateIndex: index, totalTemplates: templates.length };
 }
 
 function readableSendError(error) {
@@ -70,7 +75,7 @@ router.put('/config', async (req, res) => {
 });
 
 router.post('/preview', async (req, res) => {
-  try { res.json({ data: await createPreview(req.body?.evento, req.body?.data, req.body?.telefone, false) }); }
+  try { res.json({ data: await createPreview(req.body?.evento, req.body?.data, req.body?.telefone, false, req.body?.templateIndex) }); }
   catch (error) { res.status(400).json({ error: error.message }); }
 });
 
@@ -89,9 +94,8 @@ router.post('/send', async (req, res) => {
     console.error('Falha ao iniciar log de envio WhatsApp:', error.message);
   }
 
-  let confirmationSent = false;
   try {
-    const preview = await createPreview(payload.evento, payload.data, payload.telefone);
+    const preview = await createPreview(payload.evento, payload.data, payload.telefone, true, payload.templateIndex);
     const instance = await getManagedInstance(db);
     if (!instance || !instance.token) {
       const error = new Error('Crie e conecte a instância WhatsApp antes de enviar mensagens.');
@@ -108,39 +112,27 @@ router.post('/send', async (req, res) => {
     // preview.telefone já vem normalizado (só dígitos, com DDI); o '+' evita que seja
     // normalizado de novo e ganhe um 55 extra (ex.: +1 com 11 dígitos virava 551...)
     const phone = `+${preview.telefone}`;
-    const voucherPdf = await buildVoucherPdf({ ...payload.data, evento: payload.evento });
-    const { textResult, voucherResult } = await enqueueSend(async () => {
+    // Uma mensagem só por hóspede (sem PDF): metade do volume e nenhum arquivo
+    // vindo de número desconhecido.
+    const textResult = await enqueueSend(async () => {
       const check = await checkWhatsAppNumber({ ...evolution, phone });
       if (!check.exists) {
         const error = new Error(`O número ${preview.telefone} não tem WhatsApp. Confira o telefone do hóspede; nada foi enviado.`);
         error.status = 422;
         throw error;
       }
-      const textResult = await sendEvolutionMessage({ ...evolution, phone, text: preview.mensagem, delay: typingDelayMs() });
-      confirmationSent = true;
-      const voucherResult = await sendEvolutionDocument({
-        ...evolution,
-        phone,
-        pdfBuffer: voucherPdf,
-        fileName: `voucher-${payload.evento}-${String(payload.data?.numreserva || 'reserva').replace(/[^a-zA-Z0-9_-]/g, '')}.pdf`,
-        caption: 'Segue o voucher da sua reserva em PDF.',
-        delay: typingDelayMs()
-      });
-      return { textResult, voucherResult };
+      return sendEvolutionMessage({ ...evolution, phone, text: preview.mensagem, delay: typingDelayMs() });
     });
-    const messageId = messageIdFrom(voucherResult);
-    const textMessageId = messageIdFrom(textResult);
-    const successMessage = `Mensagem e voucher PDF enviados com sucesso para ${preview.telefone}.`;
+    const messageId = messageIdFrom(textResult);
+    const successMessage = `Mensagem enviada com sucesso para ${preview.telefone} (template ${preview.templateIndex + 1} de ${preview.totalTemplates}).`;
     if (sendLogId) {
       try { await updateWhatsAppSendLog(db, sendLogId, 'success', successMessage, messageId); }
       catch (error) { console.error('Falha ao atualizar log de envio WhatsApp:', error.message); }
     }
-    res.json({ ok: true, telefone: preview.telefone, messageId, textMessageId, message: successMessage });
+    res.json({ ok: true, telefone: preview.telefone, messageId, templateIndex: preview.templateIndex, message: successMessage });
   } catch (error) {
     const errorDetail = readableSendError(error);
-    const detail = confirmationSent
-      ? `A mensagem de confirmação foi enviada, mas o voucher PDF falhou: ${errorDetail}`
-      : errorDetail;
+    const detail = errorDetail;
     if (sendLogId) {
       try { await updateWhatsAppSendLog(db, sendLogId, 'error', detail); }
       catch (logError) { console.error('Falha ao atualizar log de envio WhatsApp:', logError.message); }

@@ -69,3 +69,28 @@ test('fila de envio respeita o intervalo mínimo entre conversas', async () => {
   assert.ok(starts[1] - starts[0] >= 140);
   assert.ok(starts[2] - starts[1] >= 140);
 });
+
+test('sorteia o índice do template dentro da lista', () => {
+  const { pickTemplateIndex } = require('../services/whatsapp');
+  assert.equal(pickTemplateIndex(['a', 'b', 'c'], () => 0), 0);
+  assert.equal(pickTemplateIndex(['a', 'b', 'c'], () => 0.99), 2);
+  assert.equal(pickTemplateIndex([], () => 0.5), -1);
+});
+
+test('migração preserva o template salvo e acrescenta variações com o convite para responder OK', async () => {
+  const sqlite3 = require('sqlite3').verbose();
+  const { initWhatsApp, getWhatsAppSettings, TEMPLATE_VARIATIONS } = require('../services/whatsapp');
+  const db = new sqlite3.Database(':memory:');
+  const run = (sql, params = []) => new Promise((resolve, reject) => db.run(sql, params, (error) => error ? reject(error) : resolve()));
+  await run(`CREATE TABLE whatsapp_settings (id INTEGER PRIMARY KEY CHECK (id = 1), action TEXT NOT NULL DEFAULT 'print',
+    template_natal TEXT NOT NULL, template_anonovo TEXT NOT NULL, updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)`);
+  await run(`INSERT INTO whatsapp_settings (id, action, template_natal, template_anonovo) VALUES (1, 'send', 'Texto personalizado {{hospede}}', 'Réveillon {{hospede}}')`);
+  await initWhatsApp(db);
+  await initWhatsApp(db); // segunda subida não duplica
+  const settings = await getWhatsAppSettings(db);
+  db.close();
+  assert.equal(settings.action, 'send');
+  assert.equal(settings.templates.natal.length, 1 + TEMPLATE_VARIATIONS.natal.length);
+  assert.equal(settings.templates.natal[0], 'Texto personalizado {{hospede}}\n\nPode responder *OK* se confirma a marcação. ✅');
+  assert.ok(settings.templates.anonovo.every((template) => template.endsWith('Pode responder *OK* se confirma a marcação. ✅')));
+});

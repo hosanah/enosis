@@ -52,6 +52,13 @@ test('rotas cobrem configuração, prévia e envio simulado pela Evolution Go', 
 
   const initial = await request('/config').then((response) => response.json());
   assert.equal(initial.data.action, 'print');
+  assert.equal(initial.data.templates.natal.length, 4);
+  assert.equal(initial.data.templates.anonovo.length, 4);
+  for (const template of [...initial.data.templates.natal, ...initial.data.templates.anonovo]) {
+    assert.match(template, /Pode responder \*OK\* se confirma a marcação/);
+    assert.match(template, /\{\{hospede\}\}/);
+  }
+  assert.match(initial.data.templates.natal[0], /Seu Natal está confirmado/);
   assert.equal(initial.data.evolutionConfigured, true);
 
   const created = await request('/instance', { method: 'POST' }).then((response) => response.json());
@@ -73,41 +80,45 @@ test('rotas cobrem configuração, prévia e envio simulado pela Evolution Go', 
   assert.equal(duplicate.status, 409);
   assert.equal(createCalls, 1);
 
-  const updated = await request('/config', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'both', templates: { natal: 'Olá {{hospede}}', anonovo: 'Oi {{hospede}}' } }) }).then((response) => response.json());
+  const updated = await request('/config', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'both', templates: { natal: ['Olá {{hospede}}', 'Oi {{hospede}}, mesa {{mesa}}'], anonovo: ['Oi {{hospede}}'] } }) }).then((response) => response.json());
   assert.equal(updated.data.action, 'both');
+  assert.deepEqual(updated.data.templates.natal, ['Olá {{hospede}}', 'Oi {{hospede}}, mesa {{mesa}}']);
+  const semTemplate = await request('/config', { method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ action: 'both', templates: { natal: [], anonovo: ['x'] } }) });
+  assert.equal(semTemplate.status, 400);
 
   const payload = { evento: 'natal', telefone: '(81) 99999-1234', data: { nome_hospede: 'Ana', coduh: 'A12', numreserva: '42', nummesa: 8, quantidade: 3 } };
-  const preview = await request('/preview', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) }).then((response) => response.json());
+  const preview = await request('/preview', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...payload, templateIndex: 1 }) }).then((response) => response.json());
   assert.equal(preview.data.telefone, '(81) 99999-1234');
-  assert.match(preview.data.mensagem, /Olá Ana/);
+  assert.equal(preview.data.templateIndex, 1);
+  assert.equal(preview.data.totalTemplates, 2);
+  assert.equal(preview.data.mensagem, 'Oi Ana, mesa 8');
   assert.match(preview.data.voucher, /Mesa: 8/);
 
   const previewWithoutPhone = await request('/preview', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...payload, telefone: '+55' }) });
   assert.equal(previewWithoutPhone.status, 200);
   assert.match((await previewWithoutPhone.json()).data.mensagem, /Ana/);
 
-  const sentResult = await request('/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) }).then((response) => response.json());
-  assert.equal(sentResult.textMessageId, 'msg-1');
-  assert.equal(sentResult.messageId, 'msg-2');
-  assert.equal(sent.length, 2);
+  const sentResult = await request('/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...payload, templateIndex: 1 }) }).then((response) => response.json());
+  assert.equal(sentResult.messageId, 'msg-1');
+  assert.equal(sentResult.templateIndex, 1);
+  assert.equal(sent.length, 1);
   assert.deepEqual(checked, ['5581999991234']);
   assert.equal(sent[0].url, 'https://evolution.test/send/text');
   assert.equal(sent[0].body.number, '5581999991234');
-  assert.match(sent[0].body.text, /Ana/);
-  assert.doesNotMatch(sent[0].body.text, /VOUCHER NATAL/);
-  assert.equal(sent[1].url, 'https://evolution.test/send/media');
-  assert.equal(sent[1].body.type, 'document');
-  assert.match(sent[1].body.filename, /voucher-natal-42\.pdf/);
-  assert.equal(sent[1].body.file.type, 'application/pdf');
-  assert.equal(Buffer.from(await sent[1].body.file.arrayBuffer()).subarray(0, 5).toString(), '%PDF-');
+  assert.equal(sent[0].body.text, 'Oi Ana, mesa 8');
+  assert.ok(!sent.some((item) => item.url.endsWith('/send/media')));
 
   const repeated = await request('/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
   assert.equal(repeated.status, 409);
-  assert.equal(sent.length, 2);
+  assert.equal(sent.length, 1);
 
   const semWhatsapp = await request('/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...payload, telefone: '81 90000-0000', data: { ...payload.data, numreserva: '43' } }) });
   assert.equal(semWhatsapp.status, 422);
   assert.match((await semWhatsapp.json()).error, /não tem WhatsApp/);
+  assert.equal(sent.length, 1);
+
+  const sorteado = await request('/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...payload, data: { ...payload.data, numreserva: '44' } }) }).then((response) => response.json());
+  assert.ok([0, 1].includes(sorteado.templateIndex));
   assert.equal(sent.length, 2);
 
   const deleted = await request('/instance', { method: 'DELETE' }).then((response) => response.json());

@@ -11,7 +11,7 @@ import { WhatsAppConfig, WhatsAppSendLog, WhatsAppService } from '../../services
   template: `
     
     <main class="wa-page">
-      <header><div><span class="eyebrow">COMUNICAÇÃO COM HÓSPEDES</span><h1>WhatsApp das reservas</h1><p>Edite as mensagens e confira o voucher que acompanha a confirmação.</p></div></header>
+      <header><div><span class="eyebrow">COMUNICAÇÃO COM HÓSPEDES</span><h1>WhatsApp das reservas</h1><p>Cadastre várias versões da mensagem: a cada envio uma delas é sorteada. O voucher abaixo é o impresso.</p></div></header>
       <section class="wa-settings">
         <div class="api-state" [class.ready]="config.evolutionConfigured"><i class="pi pi-circle-fill"></i>{{config.evolutionConfigured ? 'Evolution Go configurada' : 'Evolution Go aguardando configuração no backend/.env'}}</div>
       </section>
@@ -22,12 +22,19 @@ import { WhatsAppConfig, WhatsAppSendLog, WhatsAppService } from '../../services
       </section>
       <section class="wa-tabs"><button *ngFor="let event of events" [class.active]="selected===event.key" (click)="selectTab(event.key)">{{event.label}}</button></section>
       <section class="wa-grid" *ngIf="selected !== 'logs'">
-        <article class="wa-editor"><h2>Template de {{selectedLabel}}</h2><p>Use os campos entre chaves para inserir os dados do PMS e da marcação.</p>
+        <article class="wa-editor"><h2>Templates de {{selectedLabel}}</h2><p>Use os campos entre chaves para inserir os dados do PMS e da marcação. Na hora do envio um dos templates é escolhido ao acaso.</p>
           <div class="tokens"><span *ngFor="let token of tokens">{{token}}</span></div>
-          <textarea [(ngModel)]="config.templates[selectedEvent]" rows="8" (ngModelChange)="savePreview()"></textarea>
-          <button pButton label="Salvar template" icon="pi pi-check" (click)="save()" [loading]="saving"></button>
+          <div class="template-item" *ngFor="let template of config.templates[selectedEvent]; let i = index; trackBy: trackByIndex" [class.previewing]="i === previewIndex">
+            <div class="template-head"><strong>Template {{i + 1}}</strong>
+              <div><button pButton class="p-button-text p-button-sm" icon="pi pi-eye" label="Prévia" (click)="previewIndex = i"></button>
+                <button pButton class="p-button-text p-button-danger p-button-sm" icon="pi pi-trash" label="Remover" (click)="removeTemplate(i)" [disabled]="config.templates[selectedEvent].length <= 1"></button></div>
+            </div>
+            <textarea [(ngModel)]="config.templates[selectedEvent][i]" rows="8" (focus)="previewIndex = i"></textarea>
+          </div>
+          <div class="template-actions"><button pButton class="p-button-outlined" label="Adicionar template" icon="pi pi-plus" (click)="addTemplate()" [disabled]="config.templates[selectedEvent].length >= 10"></button>
+            <button pButton label="Salvar templates" icon="pi pi-check" (click)="save()" [loading]="saving"></button></div>
         </article>
-        <article class="wa-preview"><h2>Prévia do envio</h2>
+        <article class="wa-preview"><h2>Prévia do envio · template {{previewIndex + 1}}</h2>
           <div class="phone"><div class="phone-head"><i class="pi pi-whatsapp"></i> Enotel · WhatsApp</div><div class="bubble">{{messagePreview}}</div></div>
           <section class="voucher-card" aria-label="Prévia do voucher">
             <header class="voucher-brand"><img src="/logotipo.png" alt="Logo Enotel"><div><small>CELEBRAÇÃO {{selectedLabel.toUpperCase()}}</small><strong>VOUCHER DE RESERVA</strong></div></header>
@@ -92,16 +99,18 @@ import { WhatsAppConfig, WhatsAppSendLog, WhatsAppService } from '../../services
     .send-log-head{display:flex;justify-content:space-between;align-items:center;gap:1rem}.send-log-contact{display:grid;gap:.25rem}.send-log-contact strong{color:#263a2e}.send-log-contact span,.send-log-meta time,.send-log small{font-size:.78rem;color:#65716c}
     .send-log-meta{display:flex;align-items:center;gap:.7rem;flex-wrap:wrap}.log-status{padding:.28rem .55rem;border-radius:20px;font-size:.72rem;font-weight:700}.status-success{background:#e6f6ed;color:#13794e}.status-error{background:#fdecec;color:#b42318}.status-pending{background:#fff4d6;color:#936400}
     .send-log>p{margin:.55rem 0 .25rem!important;color:#384840}.send-log small{display:block}
+    .template-item{border:1px solid #e3eae6;border-radius:12px;padding:.75rem;margin-bottom:.8rem}.template-item.previewing{border-color:#16865b;box-shadow:0 0 0 2px #16865b22}.template-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:.4rem}.template-item textarea{margin-bottom:0}.template-actions{display:flex;gap:.6rem;flex-wrap:wrap;justify-content:space-between}
     .logs-pagination{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-top:1rem;padding-top:.8rem;border-top:1px solid #e5eee7;color:#65716c;font-size:.82rem}.logs-pagination>div{display:flex;gap:.5rem}
     @media(max-width:650px){.wa-logs>header,.send-log-head{align-items:flex-start;flex-direction:column}.send-log-meta{justify-content:flex-start}.logs-pagination{align-items:flex-start;flex-direction:column}}
   `]
 })
 export class WhatsAppComponent implements OnInit {
-  config: WhatsAppConfig = { action: 'print', templates: { natal: '', anonovo: '' }, evolutionConfigured: false, instanceExists: false, instanceName: null, instanceStatus: 'not_created' };
+  config: WhatsAppConfig = { action: 'print', templates: { natal: [''], anonovo: [''] }, evolutionConfigured: false, instanceExists: false, instanceName: null, instanceStatus: 'not_created' };
   events = [{ key: 'natal' as const, label: 'Natal' }, { key: 'anonovo' as const, label: 'Ano-Novo' }, { key: 'logs' as const, label: 'Histórico de envios' }];
   selected: 'natal' | 'anonovo' | 'logs' = 'natal';
   tokens = ['{{hospede}}', '{{mesa}}', '{{apartamento}}', '{{quantidade}}', '{{reserva}}'];
   saving = false;
+  previewIndex = 0;
   managingInstance = false;
   qrCode: string | null = null;
   sendLogs: WhatsAppSendLog[] = [];
@@ -113,19 +122,21 @@ export class WhatsAppComponent implements OnInit {
   logsTotalPages = 0;
   constructor(private whatsapp: WhatsAppService, private messages: MessageService) {}
   ngOnInit() { this.whatsapp.getConfig().subscribe({ next: ({ data }) => { this.config = data; if (data.instanceExists) this.refreshInstance(); }, error: () => this.messages.add({ severity: 'error', summary: 'WhatsApp', detail: 'Não foi possível carregar a configuração.' }) }); }
-  selectTab(tab: 'natal' | 'anonovo' | 'logs') { this.selected = tab; if (tab === 'logs' && !this.sendLogs.length && !this.logsTotal) this.loadSendLogs(1); }
+  selectTab(tab: 'natal' | 'anonovo' | 'logs') { this.selected = tab; this.previewIndex = 0; if (tab === 'logs' && !this.sendLogs.length && !this.logsTotal) this.loadSendLogs(1); }
   loadSendLogs(page = this.logsPage) { this.logsLoading = true; this.logsError = ''; this.whatsapp.getSendLogs(page, this.logsPageSize).subscribe({ next: ({ data, pagination }) => { this.sendLogs = data; this.logsPage = pagination.page; this.logsTotal = pagination.total; this.logsTotalPages = pagination.totalPages; }, error: () => { this.logsError = 'Não foi possível carregar o histórico de envios.'; this.logsLoading = false; }, complete: () => this.logsLoading = false }); }
   get selectedEvent(): 'natal' | 'anonovo' { return this.selected === 'anonovo' ? 'anonovo' : 'natal'; }
   logStatusLabel(status: WhatsAppSendLog['status']) { return status === 'success' ? 'Enviado com sucesso' : status === 'error' ? 'Erro no envio' : 'Em andamento'; }
   eventLabel(evento: string) { return evento === 'natal' ? 'Natal' : evento === 'anonovo' ? 'Ano-Novo' : evento; }
   get selectedLabel() { return this.selected === 'anonovo' ? 'Ano-Novo' : 'Natal'; }
-  get messagePreview() { return (this.config.templates[this.selectedEvent] || '').replace(/{{\s*(\w+)\s*}}/g, (_m, key) => ({ hospede: 'Maria da Silva', mesa: '24', apartamento: 'B-203', quantidade: '4', reserva: '123456' } as any)[key] ?? `{{${key}}}`); }
+  get messagePreview() { return (this.config.templates[this.selectedEvent]?.[this.previewIndex] || '').replace(/{{\s*(\w+)\s*}}/g, (_m, key) => ({ hospede: 'Maria da Silva', mesa: '24', apartamento: 'B-203', quantidade: '4', reserva: '123456' } as any)[key] ?? `{{${key}}}`); }
   get voucherMessage() { return this.selectedEvent === 'natal' ? 'Uma noite especial, repleta de encanto, alegria e momentos inesquecíveis espera por você e sua família.' : 'Uma celebração inesquecível para receber o novo ano com alegria, boas energias e momentos especiais.'; }
   get voucherPreview() { return `VOUCHER ${this.selectedLabel.toUpperCase()}\nHóspede: Maria da Silva\nApartamento: B-203\nReserva: 123456\nMesa: 24\nPessoas: 4`; }
-  savePreview() {}
+  trackByIndex(index: number) { return index; }
+  addTemplate() { const list = this.config.templates[this.selectedEvent]; if (list.length >= 10) return; list.push('Olá, *{{hospede}}*! Sua mesa {{mesa}} está confirmada.\n\nPode responder *OK* se confirma a marcação. ✅'); this.previewIndex = list.length - 1; }
+  removeTemplate(index: number) { const list = this.config.templates[this.selectedEvent]; if (list.length <= 1) return; list.splice(index, 1); this.previewIndex = Math.min(this.previewIndex, list.length - 1); }
   statusLabel(status: string) { return ({ open: 'Conectado', connecting: 'Conectando', close: 'Desconectado', created: 'Aguardando leitura do QR code', creating: 'Criando', not_created: 'Não criada' } as Record<string, string>)[status] || status; }
   createInstance() { this.managingInstance = true; this.whatsapp.createInstance().subscribe({ next: ({ data }) => { this.config.instanceExists = true; this.config.instanceName = data.name; this.config.instanceStatus = data.status; this.qrCode = data.qrcode; this.messages.add({ severity: 'success', summary: 'WhatsApp', detail: 'Instância criada. Escaneie o QR code para conectar.' }); }, error: error => this.messages.add({ severity: 'error', summary: 'WhatsApp', detail: error?.error?.error || 'Não foi possível criar a instância.' }), complete: () => this.managingInstance = false }); }
   refreshInstance() { this.managingInstance = true; this.whatsapp.getInstanceStatus().subscribe({ next: ({ data }) => { this.config.instanceExists = data.exists; this.config.instanceName = data.name; this.config.instanceStatus = data.status; this.qrCode = data.qrcode; }, error: error => this.messages.add({ severity: 'error', summary: 'WhatsApp', detail: error?.error?.error || 'Não foi possível consultar o status.' }), complete: () => this.managingInstance = false }); }
   deleteInstance() { if (!window.confirm('Apagar definitivamente a única instância WhatsApp gerenciada por este sistema?')) return; this.managingInstance = true; this.whatsapp.deleteInstance().subscribe({ next: () => { this.config.instanceExists = false; this.config.instanceName = null; this.config.instanceStatus = 'not_created'; this.qrCode = null; this.messages.add({ severity: 'success', summary: 'WhatsApp', detail: 'Instância apagada.' }); }, error: error => this.messages.add({ severity: 'error', summary: 'WhatsApp', detail: error?.error?.error || 'Não foi possível apagar a instância.' }), complete: () => this.managingInstance = false }); }
-  save() { this.saving = true; this.whatsapp.saveConfig({ action: this.config.action, templates: this.config.templates }).subscribe({ next: ({ data }) => { this.config = { ...this.config, ...data }; this.messages.add({ severity: 'success', summary: 'Salvo', detail: 'Configuração e templates atualizados.' }); }, error: error => this.messages.add({ severity: 'error', summary: 'WhatsApp', detail: error?.error?.error || 'Não foi possível salvar.' }), complete: () => this.saving = false }); }
+  save() { this.saving = true; this.whatsapp.saveConfig({ action: this.config.action, templates: this.config.templates }).subscribe({ next: ({ data }) => { this.config = { ...this.config, ...data }; this.messages.add({ severity: 'success', summary: 'Salvo', detail: 'Templates atualizados.' }); }, error: error => this.messages.add({ severity: 'error', summary: 'WhatsApp', detail: error?.error?.error || 'Não foi possível salvar.' }), complete: () => this.saving = false }); }
 }

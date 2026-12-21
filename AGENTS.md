@@ -45,6 +45,7 @@
     - O token da instância é gerado pelo backend na criação e fica no SQLite (`whatsapp_instance.token`); os envios usam esse token.
     - Antiban (opcionais): `WHATSAPP_MIN_INTERVAL_MS` (12000, intervalo mínimo entre conversas), `WHATSAPP_TYPING_MIN_MS`/`WHATSAPP_TYPING_MAX_MS` (1500/4000, "digitando..." antes de cada mensagem).
     - Antes de enviar, o número é conferido em `/user/check`; sem WhatsApp, nada é enviado. A mesma reserva não é reenviada com sucesso em menos de 10 min.
+    - Envio é uma mensagem de texto só (sem PDF). Templates ficam em `whatsapp_templates` (vários por evento, até 10); a prévia sorteia um e o envio usa o mesmo `templateIndex`. Todos terminam com o convite para responder OK.
   - Refresh/Register endpoints: set `API_KEY` if calling `/auth/refresh` or `/auth/register` from trusted clients
 
 **How To Run (Docker)**

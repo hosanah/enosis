@@ -1,7 +1,4 @@
-const fs = require('fs');
-const path = require('path');
 const crypto = require('crypto');
-const PDFDocument = require('pdfkit');
 
 const DEFAULT_TEMPLATES = {
   natal: `🎄✨ *Seu Natal está confirmado!* ✨🎄
@@ -45,6 +42,95 @@ const PREVIOUS_DEFAULT_TEMPLATES = {
   natal: 'Olá {{hospede}}! Sua marcação de Natal foi confirmada. Mesa {{mesa}}, apartamento {{apartamento}}, para {{quantidade}} pessoa(s). Reserva {{reserva}}.',
   anonovo: 'Olá {{hospede}}! Sua marcação de Ano-Novo foi confirmada. Mesa {{mesa}}, apartamento {{apartamento}}, para {{quantidade}} pessoa(s). Reserva {{reserva}}.'
 };
+// Frase que encerra todo template: convida o hóspede a responder, o que deixa a
+// conversa de duas vias (sinal de uso legítimo para o WhatsApp).
+const CLOSING_LINE = 'Pode responder *OK* se confirma a marcação. ✅';
+
+// Variações da mensagem padrão. Na hora do envio um template é sorteado, para o
+// número não mandar sempre o mesmo texto.
+const TEMPLATE_VARIATIONS = {
+  natal: [
+    `🎄 *Reserva de Natal confirmada!*
+
+Oi, *{{hospede}}*! Que alegria ter você com a gente na nossa *Celebração de Natal*. 🎅
+
+Confira os dados da sua reserva:
+🍽️ Mesa: *{{mesa}}*
+🏨 Apartamento: *{{apartamento}}*
+👨‍👩‍👧‍👦 Pessoas: *{{quantidade}}*
+🔖 Reserva nº *{{reserva}}*
+
+Estamos preparando uma noite cheia de encanto para você e sua família. 💚
+
+Feliz Natal! 🌟`,
+    `Olá, *{{hospede}}*! 😊
+
+Sua mesa para a nossa *Celebração de Natal* está garantida. 🎄✨
+
+• Mesa {{mesa}}
+• Apartamento {{apartamento}}
+• {{quantidade}} pessoa(s)
+• Reserva {{reserva}}
+
+Obrigado por escolher celebrar essa data tão especial conosco. Desejamos a você e sua família um *Feliz Natal*! 🎁`,
+    `✨ *{{hospede}}, seu Natal com a gente está confirmado!* ✨
+
+📋 *Sua reserva*
+Mesa: {{mesa}}
+Apartamento: {{apartamento}}
+Quantidade de pessoas: {{quantidade}}
+Nº da reserva: {{reserva}}
+
+Será uma noite de alegria e momentos inesquecíveis. Agradecemos pela confiança! 🎅🎄`
+  ],
+  anonovo: [
+    `🥂 *Reserva de Réveillon confirmada!*
+
+Oi, *{{hospede}}*! Que alegria ter você na nossa *Celebração de Ano-Novo*. 🎆
+
+Confira os dados da sua reserva:
+🍽️ Mesa: *{{mesa}}*
+🏨 Apartamento: *{{apartamento}}*
+👨‍👩‍👧‍👦 Pessoas: *{{quantidade}}*
+🔖 Reserva nº *{{reserva}}*
+
+Estamos preparando uma virada inesquecível, com muita alegria e boas energias. 🌟
+
+Feliz 2027! 🎉`,
+    `Olá, *{{hospede}}*! 😊
+
+Sua mesa para a nossa *Celebração de Ano-Novo* está garantida. 🎆✨
+
+• Mesa {{mesa}}
+• Apartamento {{apartamento}}
+• {{quantidade}} pessoa(s)
+• Reserva {{reserva}}
+
+Obrigado por escolher começar o novo ano conosco. Que 2027 traga *paz, saúde e muitas realizações*! 🥂`,
+    `✨ *{{hospede}}, seu Réveillon com a gente está confirmado!* ✨
+
+📋 *Sua reserva*
+Mesa: {{mesa}}
+Apartamento: {{apartamento}}
+Quantidade de pessoas: {{quantidade}}
+Nº da reserva: {{reserva}}
+
+Vamos celebrar juntos a chegada de 2027. Agradecemos pela confiança! 🍾🎉`
+  ]
+};
+const MAX_TEMPLATES_PER_EVENT = 10;
+
+function withClosingLine(template) {
+  const text = String(template || '').trim();
+  if (!text || /responder\s+\*?ok\*?/i.test(text)) return text;
+  return `${text}\n\n${CLOSING_LINE}`;
+}
+
+function pickTemplateIndex(templates = [], random = Math.random) {
+  if (!templates.length) return -1;
+  return Math.min(templates.length - 1, Math.floor(random() * templates.length));
+}
+
 const MANAGED_INSTANCE_NAME = 'enosis-whatsapp';
 
 function normalizePhone(value) {
@@ -76,62 +162,6 @@ function buildVoucherText(data = {}) {
     `Pessoas: ${data.quantidade || 0}`,
     data.observacoes ? `Observação: ${data.observacoes}` : ''
   ].filter(Boolean).join('\n');
-}
-
-function buildVoucherPdf(data = {}) {
-  const event = data.evento === 'anonovo' ? 'Ano-Novo' : 'Natal';
-  const logoPath = [
-    path.join(__dirname, '../assets/logotipo.png'),
-    path.join(__dirname, '../../frontend/public/logotipo.png')
-  ].find((candidate) => fs.existsSync(candidate));
-
-  return new Promise((resolve, reject) => {
-    const doc = new PDFDocument({ size: 'A5', margin: 38, info: { Title: `Voucher ${event}` } });
-    const chunks = [];
-    doc.on('data', (chunk) => chunks.push(chunk));
-    doc.on('end', () => resolve(Buffer.concat(chunks)));
-    doc.on('error', reject);
-
-    const margin = 38;
-    const width = doc.page.width - margin * 2;
-    const green = '#16865b';
-    doc.roundedRect(24, 24, doc.page.width - 48, doc.page.height - 48, 12).lineWidth(1).stroke('#d5e5da');
-    if (logoPath) doc.image(logoPath, margin, 38, { fit: [125, 48], align: 'left', valign: 'center' });
-    doc.fillColor(green).font('Helvetica-Bold').fontSize(17).text('VOUCHER DE RESERVA', margin, 102, { width, align: 'center' });
-    doc.fillColor('#35463b').font('Helvetica').fontSize(11).text(`Celebração de ${event}`, margin, 126, { width, align: 'center' });
-    const welcome = event === 'Natal'
-      ? 'Uma noite especial, repleta de encanto e momentos inesquecíveis espera por você e sua família.'
-      : 'Uma celebração inesquecível para receber o novo ano com alegria e boas energias.';
-    doc.fillColor('#586a5f').fontSize(9).text(welcome, margin + 8, 153, { width: width - 16, align: 'center', lineGap: 2 });
-
-    const gap = 10;
-    const fieldWidth = (width - gap) / 2;
-    const fields = [
-      ['HÓSPEDE', data.nome_hospede || '-'],
-      ['APARTAMENTO', data.coduh || '-'],
-      ['NÚMERO DA RESERVA', data.numreserva || '-'],
-      ['MESA', data.nummesa || '-'],
-      ['QUANTIDADE DE PESSOAS', data.quantidade || 0]
-    ];
-    const startY = 202;
-    const fieldHeight = 50;
-    fields.forEach(([label, value], index) => {
-      const isLast = index === fields.length - 1;
-      const x = isLast ? margin : margin + (index % 2) * (fieldWidth + gap);
-      const y = startY + Math.floor(index / 2) * (fieldHeight + 9);
-      const boxWidth = isLast ? width : fieldWidth;
-      doc.roundedRect(x, y, boxWidth, fieldHeight, 7).fillAndStroke('#f5faf6', '#e0ebe3');
-      doc.fillColor(green).font('Helvetica-Bold').fontSize(7).text(label, x + 10, y + 9, { width: boxWidth - 20 });
-      doc.fillColor('#263a2e').font('Helvetica-Bold').fontSize(11).text(String(value), x + 10, y + 23, { width: boxWidth - 20, ellipsis: true });
-    });
-
-    const closing = event === 'Natal'
-      ? 'A família Enotel deseja a você e sua família um Feliz Natal!'
-      : 'Desejamos um novo ano de paz, saúde, felicidade e realizações!';
-    doc.fillColor(green).font('Helvetica-Bold').fontSize(9).text(closing, margin, 390, { width, align: 'center' });
-    doc.fillColor('#718078').font('Helvetica').fontSize(7).text('Apresente este voucher no local da celebração.', margin, 410, { width, align: 'center' });
-    doc.end();
-  });
 }
 
 // ---------------------------------------------------------------------------
@@ -197,20 +227,6 @@ async function sendEvolutionMessage(config, fetchImpl = globalThis.fetch) {
   return evolutionGoFetch(config, '/send/text', { method: 'POST', body: JSON.stringify(body) }, fetchImpl);
 }
 
-async function sendEvolutionDocument(config, fetchImpl = globalThis.fetch) {
-  if (!config.baseUrl || !config.apiKey) throw new Error('Evolution Go não configurada ou instância não criada.');
-  if (!config.pdfBuffer) throw new Error('O voucher PDF não foi gerado.');
-  const fileName = config.fileName || 'voucher.pdf';
-  const form = new FormData();
-  form.append('number', normalizePhone(config.phone));
-  form.append('type', 'document');
-  form.append('filename', fileName);
-  form.append('caption', config.caption || 'Segue o voucher da sua reserva em PDF.');
-  if (config.delay) form.append('delay', String(config.delay));
-  form.append('file', new Blob([Buffer.from(config.pdfBuffer)], { type: 'application/pdf' }), fileName);
-  return evolutionGoFetch(config, '/send/media', { method: 'POST', body: form }, fetchImpl);
-}
-
 // Fila única de envio: garante um intervalo mínimo entre uma conversa e outra
 // para o número não disparar mensagens em rajada (ex.: vários atendentes
 // confirmando mesas ao mesmo tempo).
@@ -253,6 +269,14 @@ async function initWhatsApp(db) {
     PREVIOUS_DEFAULT_TEMPLATES.natal, DEFAULT_TEMPLATES.natal,
     PREVIOUS_DEFAULT_TEMPLATES.anonovo, DEFAULT_TEMPLATES.anonovo
   ]);
+  await dbRun(db, `CREATE TABLE IF NOT EXISTS whatsapp_templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    evento TEXT NOT NULL CHECK (evento IN ('natal', 'anonovo')),
+    ordem INTEGER NOT NULL DEFAULT 0,
+    conteudo TEXT NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`);
+  await seedWhatsAppTemplates(db);
   await dbRun(db, `CREATE TABLE IF NOT EXISTS whatsapp_instance (
     id INTEGER PRIMARY KEY CHECK (id = 1), name TEXT NOT NULL UNIQUE,
     status TEXT NOT NULL DEFAULT 'creating', updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -429,12 +453,51 @@ async function findRecentSuccessfulSend(db, evento, reserva, minutes = 10) {
     ORDER BY id DESC LIMIT 1`, [String(evento || ''), String(reserva), `-${Number(minutes) || 10} minutes`]);
 }
 
+function dbAll(db, sql, params = []) {
+  return new Promise((resolve, reject) => db.all(sql, params, (error, rows) => error ? reject(error) : resolve(rows || [])));
+}
+
+// Primeira subida com a tabela de templates: o template atual de cada evento
+// (o que estava salvo em whatsapp_settings) vira o primeiro, seguido das
+// variações. Todos terminam com o convite para responder OK.
+async function seedWhatsAppTemplates(db) {
+  const count = await dbGet(db, 'SELECT COUNT(*) AS total FROM whatsapp_templates');
+  if (Number(count?.total || 0) > 0) return;
+  const row = await dbGet(db, 'SELECT template_natal, template_anonovo FROM whatsapp_settings WHERE id = 1');
+  const current = { natal: row?.template_natal || DEFAULT_TEMPLATES.natal, anonovo: row?.template_anonovo || DEFAULT_TEMPLATES.anonovo };
+  for (const evento of ['natal', 'anonovo']) {
+    const list = [current[evento], ...TEMPLATE_VARIATIONS[evento]].map(withClosingLine);
+    for (const [ordem, conteudo] of list.entries()) {
+      await dbRun(db, 'INSERT INTO whatsapp_templates (evento, ordem, conteudo) VALUES (?, ?, ?)', [evento, ordem, conteudo]);
+    }
+  }
+}
+
+async function getWhatsAppTemplates(db) {
+  const rows = await dbAll(db, 'SELECT evento, conteudo FROM whatsapp_templates ORDER BY evento, ordem, id');
+  const templates = { natal: [], anonovo: [] };
+  rows.forEach((row) => { if (templates[row.evento]) templates[row.evento].push(row.conteudo); });
+  return templates;
+}
+
 async function getWhatsAppSettings(db) {
-  const row = await dbGet(db, 'SELECT action, template_natal, template_anonovo FROM whatsapp_settings WHERE id = 1');
+  const row = await dbGet(db, 'SELECT action FROM whatsapp_settings WHERE id = 1');
+  const templates = await getWhatsAppTemplates(db);
   return {
     action: row?.action || 'print',
-    templates: { natal: row?.template_natal || DEFAULT_TEMPLATES.natal, anonovo: row?.template_anonovo || DEFAULT_TEMPLATES.anonovo }
+    templates: {
+      natal: templates.natal.length ? templates.natal : [withClosingLine(DEFAULT_TEMPLATES.natal)],
+      anonovo: templates.anonovo.length ? templates.anonovo : [withClosingLine(DEFAULT_TEMPLATES.anonovo)]
+    }
   };
+}
+
+function normalizeTemplateList(value, label) {
+  const list = (Array.isArray(value) ? value : [value]).map((item) => String(item || '').trim()).filter(Boolean);
+  if (!list.length) throw new Error(`Informe ao menos um template de ${label}.`);
+  if (list.length > MAX_TEMPLATES_PER_EVENT) throw new Error(`Use no máximo ${MAX_TEMPLATES_PER_EVENT} templates de ${label}.`);
+  if (list.some((item) => item.length > 2000)) throw new Error(`Cada template de ${label} deve ter até 2000 caracteres.`);
+  return list;
 }
 
 async function createWhatsAppSendLog(db, input = {}) {
@@ -476,12 +539,24 @@ async function saveWhatsAppSettings(db, input = {}) {
   const action = ['print', 'send', 'both'].includes(input.action) ? input.action : null;
   if (!action) throw new Error('Ação inválida. Use print, send ou both.');
   const templates = input.templates || {};
-  const natal = String(templates.natal || '').trim();
-  const anonovo = String(templates.anonovo || '').trim();
-  if (!natal || !anonovo || natal.length > 2000 || anonovo.length > 2000) throw new Error('Informe os dois templates com até 2000 caracteres.');
-  await dbRun(db, `UPDATE whatsapp_settings SET action = ?, template_natal = ?, template_anonovo = ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1`,
-    [action, natal, anonovo]);
+  const lists = { natal: normalizeTemplateList(templates.natal, 'Natal'), anonovo: normalizeTemplateList(templates.anonovo, 'Ano-Novo') };
+  await dbRun(db, 'BEGIN TRANSACTION');
+  try {
+    // As colunas antigas guardam o primeiro template, por compatibilidade.
+    await dbRun(db, `UPDATE whatsapp_settings SET action = ?, template_natal = ?, template_anonovo = ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1`,
+      [action, lists.natal[0], lists.anonovo[0]]);
+    await dbRun(db, 'DELETE FROM whatsapp_templates');
+    for (const evento of ['natal', 'anonovo']) {
+      for (const [ordem, conteudo] of lists[evento].entries()) {
+        await dbRun(db, 'INSERT INTO whatsapp_templates (evento, ordem, conteudo) VALUES (?, ?, ?)', [evento, ordem, conteudo]);
+      }
+    }
+    await dbRun(db, 'COMMIT');
+  } catch (error) {
+    await dbRun(db, 'ROLLBACK').catch(() => {});
+    throw error;
+  }
   return getWhatsAppSettings(db);
 }
 
-module.exports = { DEFAULT_TEMPLATES, MANAGED_INSTANCE_NAME, normalizePhone, renderTemplate, buildVoucherText, buildVoucherPdf, sendEvolutionMessage, sendEvolutionDocument, checkWhatsAppNumber, typingDelayMs, enqueueSend, messageIdFrom, findRecentSuccessfulSend, initWhatsApp, getWhatsAppSettings, saveWhatsAppSettings, createWhatsAppSendLog, updateWhatsAppSendLog, listWhatsAppSendLogs, getEvolutionConfig, evolutionRequest, getManagedInstance, createManagedInstance, getManagedInstanceStatus, deleteManagedInstance };
+module.exports = { DEFAULT_TEMPLATES, TEMPLATE_VARIATIONS, CLOSING_LINE, withClosingLine, pickTemplateIndex, getWhatsAppTemplates, MANAGED_INSTANCE_NAME, normalizePhone, renderTemplate, buildVoucherText, sendEvolutionMessage, checkWhatsAppNumber, typingDelayMs, enqueueSend, messageIdFrom, findRecentSuccessfulSend, initWhatsApp, getWhatsAppSettings, saveWhatsAppSettings, createWhatsAppSendLog, updateWhatsAppSendLog, listWhatsAppSendLogs, getEvolutionConfig, evolutionRequest, getManagedInstance, createManagedInstance, getManagedInstanceStatus, deleteManagedInstance };
