@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const crypto = require('crypto');
 const PDFDocument = require('pdfkit');
 
 const DEFAULT_TEMPLATES = {
@@ -133,46 +134,101 @@ function buildVoucherPdf(data = {}) {
   });
 }
 
-async function sendEvolutionMessage(config, fetchImpl = globalThis.fetch) {
-  if (!config.baseUrl || !config.instance || !config.apiKey) throw new Error('Evolution API não configurada ou instância não criada.');
-  if (typeof fetchImpl !== 'function') throw new Error('Cliente HTTP indisponível para Evolution API.');
-  const baseUrl = String(config.baseUrl).replace(/\/+$/, '');
-  const url = `${baseUrl}/message/sendText/${encodeURIComponent(config.instance)}`;
-  const response = await fetchImpl(url, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', apikey: config.apiKey },
-    body: JSON.stringify({ number: normalizePhone(config.phone), text: config.text })
-  });
+// ---------------------------------------------------------------------------
+// Evolution Go (https://github.com/EvolutionAPI/evolution-go)
+// - Rotas administrativas (/instance/create, /instance/delete/:id, /instance/all)
+//   usam a GLOBAL_API_KEY do servidor Evolution Go (EVOLUTION_API_KEY aqui).
+// - Rotas da instância (/send/*, /instance/status, /instance/qr, /user/check...)
+//   usam o token da própria instância, gerado na criação e guardado no SQLite.
+// ---------------------------------------------------------------------------
+
+function evolutionError(status, detail) {
+  const error = new Error(`Evolution Go respondeu ${status}${detail ? `: ${detail}` : ''}`);
+  error.status = status;
+  return error;
+}
+
+async function evolutionGoFetch(config, path, options = {}, fetchImpl = globalThis.fetch) {
+  if (!config.baseUrl || !config.apiKey) throw new Error('Evolution Go não configurada ou instância não criada.');
+  if (typeof fetchImpl !== 'function') throw new Error('Cliente HTTP indisponível para Evolution Go.');
+  const isForm = typeof FormData !== 'undefined' && options.body instanceof FormData;
+  const headers = { apikey: config.apiKey, ...(isForm ? {} : { 'Content-Type': 'application/json' }), ...(options.headers || {}) };
+  const response = await fetchImpl(`${String(config.baseUrl).replace(/\/+$/, '')}${path}`, { ...options, headers });
   if (!response.ok) {
     const detail = typeof response.text === 'function' ? await response.text() : '';
-    throw new Error(`Evolution API respondeu ${response.status}${detail ? `: ${detail}` : ''}`);
+    throw evolutionError(response.status, detail);
   }
+  if (response.status === 204) return {};
   return response.json();
 }
 
-async function sendEvolutionDocument(config, fetchImpl = globalThis.fetch) {
-  if (!config.baseUrl || !config.instance || !config.apiKey) throw new Error('Evolution API não configurada ou instância não criada.');
-  if (!config.pdfBuffer) throw new Error('O voucher PDF não foi gerado.');
-  if (typeof fetchImpl !== 'function') throw new Error('Cliente HTTP indisponível para Evolution API.');
-  const baseUrl = String(config.baseUrl).replace(/\/+$/, '');
-  const url = `${baseUrl}/message/sendMedia/${encodeURIComponent(config.instance)}`;
-  const response = await fetchImpl(url, {
+function messageIdFrom(result) {
+  return result?.data?.Info?.ID || result?.data?.info?.id || result?.data?.key?.id || result?.key?.id || null;
+}
+
+function randomBetween(min, max) {
+  const low = Math.max(0, Number(min) || 0);
+  const high = Math.max(low, Number(max) || low);
+  return Math.round(low + Math.random() * (high - low));
+}
+
+// Tempo (ms) em que a Evolution Go mostra "digitando..." antes de entregar a mensagem.
+function typingDelayMs() {
+  return randomBetween(process.env.WHATSAPP_TYPING_MIN_MS ?? 1500, process.env.WHATSAPP_TYPING_MAX_MS ?? 4000);
+}
+
+// Confere se o número tem WhatsApp antes de enviar. Mandar para números
+// inexistentes é um dos sinais que o WhatsApp usa para restringir contas.
+async function checkWhatsAppNumber(config, fetchImpl = globalThis.fetch) {
+  const number = normalizePhone(config.phone);
+  const result = await evolutionGoFetch({ baseUrl: config.baseUrl, apiKey: config.apiKey }, '/user/check', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', apikey: config.apiKey },
-    body: JSON.stringify({
-      number: normalizePhone(config.phone),
-      mediatype: 'document',
-      mimetype: 'application/pdf',
-      caption: config.caption || 'Segue o voucher da sua reserva em PDF.',
-      media: Buffer.from(config.pdfBuffer).toString('base64'),
-      fileName: config.fileName || 'voucher.pdf'
-    })
+    body: JSON.stringify({ number: [number] })
+  }, fetchImpl);
+  const users = result?.data?.Users || result?.data?.users || [];
+  const user = users[0];
+  return { number, exists: !!(user && (user.IsInWhatsapp ?? user.isInWhatsapp)) };
+}
+
+async function sendEvolutionMessage(config, fetchImpl = globalThis.fetch) {
+  if (!config.baseUrl || !config.apiKey) throw new Error('Evolution Go não configurada ou instância não criada.');
+  const body = { number: normalizePhone(config.phone), text: config.text };
+  if (config.delay) body.delay = config.delay;
+  return evolutionGoFetch(config, '/send/text', { method: 'POST', body: JSON.stringify(body) }, fetchImpl);
+}
+
+async function sendEvolutionDocument(config, fetchImpl = globalThis.fetch) {
+  if (!config.baseUrl || !config.apiKey) throw new Error('Evolution Go não configurada ou instância não criada.');
+  if (!config.pdfBuffer) throw new Error('O voucher PDF não foi gerado.');
+  const fileName = config.fileName || 'voucher.pdf';
+  const form = new FormData();
+  form.append('number', normalizePhone(config.phone));
+  form.append('type', 'document');
+  form.append('filename', fileName);
+  form.append('caption', config.caption || 'Segue o voucher da sua reserva em PDF.');
+  if (config.delay) form.append('delay', String(config.delay));
+  form.append('file', new Blob([Buffer.from(config.pdfBuffer)], { type: 'application/pdf' }), fileName);
+  return evolutionGoFetch(config, '/send/media', { method: 'POST', body: form }, fetchImpl);
+}
+
+// Fila única de envio: garante um intervalo mínimo entre uma conversa e outra
+// para o número não disparar mensagens em rajada (ex.: vários atendentes
+// confirmando mesas ao mesmo tempo).
+let sendQueue = Promise.resolve();
+let lastSendAt = 0;
+function minSendIntervalMs() {
+  const value = Number(process.env.WHATSAPP_MIN_INTERVAL_MS);
+  return process.env.WHATSAPP_MIN_INTERVAL_MS !== undefined && Number.isFinite(value) && value >= 0 ? value : 12000;
+}
+function enqueueSend(task) {
+  const run = sendQueue.then(async () => {
+    const wait = lastSendAt + minSendIntervalMs() - Date.now();
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+    try { return await task(); }
+    finally { lastSendAt = Date.now(); }
   });
-  if (!response.ok) {
-    const detail = typeof response.text === 'function' ? await response.text() : '';
-    throw new Error(`Evolution API respondeu ${response.status}${detail ? `: ${detail}` : ''}`);
-  }
-  return response.json();
+  sendQueue = run.catch(() => {});
+  return run;
 }
 
 function dbRun(db, sql, params = []) {
@@ -201,6 +257,12 @@ async function initWhatsApp(db) {
     id INTEGER PRIMARY KEY CHECK (id = 1), name TEXT NOT NULL UNIQUE,
     status TEXT NOT NULL DEFAULT 'creating', updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`);
+  // Evolution Go: cada instância tem id (UUID) e token próprios.
+  const instanceColumns = await new Promise((resolve, reject) => db.all('PRAGMA table_info(whatsapp_instance)', (error, rows) => error ? reject(error) : resolve(rows || [])));
+  if (!instanceColumns.some((column) => column.name === 'instance_id')) await dbRun(db, 'ALTER TABLE whatsapp_instance ADD COLUMN instance_id TEXT');
+  if (!instanceColumns.some((column) => column.name === 'token')) await dbRun(db, 'ALTER TABLE whatsapp_instance ADD COLUMN token TEXT');
+  // Registro antigo da Evolution API (sem token) não serve na Evolution Go: a instância deve ser criada de novo.
+  await dbRun(db, 'DELETE FROM whatsapp_instance WHERE token IS NULL');
   await dbRun(db, `CREATE TABLE IF NOT EXISTS whatsapp_send_log (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     evento TEXT NOT NULL,
@@ -216,7 +278,7 @@ async function initWhatsApp(db) {
 }
 
 async function getManagedInstance(db) {
-  return dbGet(db, 'SELECT name, status FROM whatsapp_instance WHERE id = 1');
+  return dbGet(db, 'SELECT name, status, instance_id AS instanceId, token FROM whatsapp_instance WHERE id = 1');
 }
 
 async function reserveManagedInstance(db) {
@@ -227,30 +289,54 @@ async function updateManagedInstance(db, status) {
   return dbRun(db, 'UPDATE whatsapp_instance SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1', [status]);
 }
 
+async function saveManagedInstanceCredentials(db, instanceId, token) {
+  return dbRun(db, 'UPDATE whatsapp_instance SET instance_id = ?, token = ?, updated_at = CURRENT_TIMESTAMP WHERE id = 1', [instanceId, token]);
+}
+
 async function removeManagedInstance(db) {
   return dbRun(db, 'DELETE FROM whatsapp_instance WHERE id = 1');
 }
 
 function getEvolutionConfig() {
   const config = { baseUrl: process.env.EVOLUTION_API_URL, apiKey: process.env.EVOLUTION_API_KEY };
-  if (!config.baseUrl || !config.apiKey) throw new Error('Configure EVOLUTION_API_URL e EVOLUTION_API_KEY no backend/.env.');
+  if (!config.baseUrl || !config.apiKey) throw new Error('Configure EVOLUTION_API_URL e EVOLUTION_API_KEY (GLOBAL_API_KEY da Evolution Go) no backend/.env.');
   return config;
 }
 
+// Chamada administrativa (chave global da Evolution Go).
 async function evolutionRequest(path, options = {}, fetchImpl = globalThis.fetch) {
-  const config = getEvolutionConfig();
-  const response = await fetchImpl(`${String(config.baseUrl).replace(/\/+$/, '')}${path}`, {
-    ...options,
-    headers: { 'Content-Type': 'application/json', apikey: config.apiKey, ...(options.headers || {}) }
-  });
-  if (!response.ok) {
-    const detail = typeof response.text === 'function' ? await response.text() : '';
-    const error = new Error(`Evolution API respondeu ${response.status}${detail ? `: ${detail}` : ''}`);
-    error.status = response.status;
+  return evolutionGoFetch(getEvolutionConfig(), path, options, fetchImpl);
+}
+
+// Chamada em nome da instância (token da instância).
+async function instanceRequest(row, path, options = {}, fetchImpl = globalThis.fetch) {
+  const { baseUrl } = getEvolutionConfig();
+  return evolutionGoFetch({ baseUrl, apiKey: row.token }, path, options, fetchImpl);
+}
+
+function isLoggedIn(data = {}) { return !!(data.LoggedIn ?? data.loggedIn); }
+function isConnected(data = {}) { return !!(data.Connected ?? data.connected); }
+
+async function fetchQrCode(row) {
+  try {
+    const result = await instanceRequest(row, '/instance/qr');
+    return result?.data?.qrcode || null;
+  } catch (error) {
+    // Logo após conectar o QR pode ainda não ter sido gerado; basta consultar de novo.
+    if (error.status === 400 || error.status === 404) return null;
     throw error;
   }
-  if (response.status === 204) return {};
-  return response.json();
+}
+
+async function startAndGetQr(row) {
+  await instanceRequest(row, '/instance/connect', { method: 'POST', body: JSON.stringify({ subscribe: ['MESSAGE'], immediate: true }) });
+  return fetchQrCode(row);
+}
+
+async function findRemoteInstanceByName(name) {
+  const result = await evolutionRequest('/instance/all');
+  const list = Array.isArray(result?.data) ? result.data : [];
+  return list.find((item) => item?.name === name) || null;
 }
 
 async function createManagedInstance(db) {
@@ -265,13 +351,24 @@ async function createManagedInstance(db) {
     throw error;
   }
   try {
-    const result = await evolutionRequest('/instance/create', {
-      method: 'POST',
-      body: JSON.stringify({ instanceName: MANAGED_INSTANCE_NAME, integration: 'WHATSAPP-BAILEYS', qrcode: true })
-    });
-    const state = result?.instance?.status || 'created';
-    await updateManagedInstance(db, state);
-    return { name: MANAGED_INSTANCE_NAME, status: state, qrcode: result?.qrcode?.base64 || null };
+    let remote;
+    try {
+      const result = await evolutionRequest('/instance/create', {
+        method: 'POST',
+        body: JSON.stringify({ name: MANAGED_INSTANCE_NAME, token: crypto.randomUUID() })
+      });
+      remote = result?.data;
+    } catch (error) {
+      // A instância já existe na Evolution Go (ex.: o SQLite foi recriado): reaproveita.
+      if (!/already exists/i.test(String(error.message))) throw error;
+      remote = await findRemoteInstanceByName(MANAGED_INSTANCE_NAME);
+      if (!remote) throw error;
+    }
+    if (!remote?.id || !remote?.token) throw new Error('A Evolution Go não devolveu o id e o token da instância.');
+    await saveManagedInstanceCredentials(db, remote.id, remote.token);
+    const qrcode = await startAndGetQr({ name: MANAGED_INSTANCE_NAME, instanceId: remote.id, token: remote.token });
+    await updateManagedInstance(db, 'created');
+    return { name: MANAGED_INSTANCE_NAME, status: 'created', qrcode };
   } catch (error) {
     await removeManagedInstance(db);
     throw error;
@@ -280,19 +377,27 @@ async function createManagedInstance(db) {
 
 async function getManagedInstanceStatus(db) {
   const row = await getManagedInstance(db);
-  if (!row) return { exists: false, name: null, status: 'not_created', qrcode: null };
+  if (!row || !row.token) {
+    if (row && row.status !== 'creating') await removeManagedInstance(db);
+    return { exists: false, name: null, status: 'not_created', qrcode: null };
+  }
   try {
-    const result = await evolutionRequest(`/instance/connectionState/${encodeURIComponent(row.name)}`);
-    const status = result?.instance?.state || result?.instance?.status || row.status || 'unknown';
-    await updateManagedInstance(db, status);
+    const result = await instanceRequest(row, '/instance/status');
+    const data = result?.data || {};
+    let status;
     let qrcode = null;
-    if (status !== 'open') {
-      const connection = await evolutionRequest(`/instance/connect/${encodeURIComponent(row.name)}`);
-      qrcode = connection?.base64 || connection?.qrcode?.base64 || null;
+    if (isLoggedIn(data)) {
+      status = isConnected(data) ? 'open' : 'connecting';
+    } else {
+      // Sem sessão: (re)inicia o cliente se estiver parado e devolve o QR para leitura.
+      qrcode = isConnected(data) ? await fetchQrCode(row) : await startAndGetQr(row);
+      status = 'created';
     }
+    await updateManagedInstance(db, status);
     return { exists: true, name: row.name, status, qrcode };
   } catch (error) {
-    if (error.status === 404) {
+    // 401 = token desconhecido: a instância foi apagada direto na Evolution Go.
+    if (error.status === 401 || error.status === 404) {
       await removeManagedInstance(db);
       return { exists: false, name: null, status: 'not_created', qrcode: null };
     }
@@ -303,13 +408,25 @@ async function getManagedInstanceStatus(db) {
 async function deleteManagedInstance(db) {
   const row = await getManagedInstance(db);
   if (!row) return { ok: true, deleted: false };
-  try {
-    await evolutionRequest(`/instance/delete/${encodeURIComponent(row.name)}`, { method: 'DELETE' });
-  } catch (error) {
-    if (error.status !== 404) throw error;
+  if (row.instanceId) {
+    try {
+      await evolutionRequest(`/instance/delete/${encodeURIComponent(row.instanceId)}`, { method: 'DELETE' });
+    } catch (error) {
+      if (error.status !== 404 && !/not found/i.test(String(error.message))) throw error;
+    }
   }
   await removeManagedInstance(db);
   return { ok: true, deleted: true };
+}
+
+// Evita reenviar a mesma confirmação em sequência (duplo clique, atendente
+// repetindo o envio). Mensagens repetidas para a mesma pessoa aumentam o
+// risco de denúncia/bloqueio.
+async function findRecentSuccessfulSend(db, evento, reserva, minutes = 10) {
+  if (!reserva) return null;
+  return dbGet(db, `SELECT id, created_at AS createdAt FROM whatsapp_send_log
+    WHERE status = 'success' AND evento = ? AND reserva = ? AND created_at >= datetime('now', ?)
+    ORDER BY id DESC LIMIT 1`, [String(evento || ''), String(reserva), `-${Number(minutes) || 10} minutes`]);
 }
 
 async function getWhatsAppSettings(db) {
@@ -367,4 +484,4 @@ async function saveWhatsAppSettings(db, input = {}) {
   return getWhatsAppSettings(db);
 }
 
-module.exports = { DEFAULT_TEMPLATES, MANAGED_INSTANCE_NAME, normalizePhone, renderTemplate, buildVoucherText, buildVoucherPdf, sendEvolutionMessage, sendEvolutionDocument, initWhatsApp, getWhatsAppSettings, saveWhatsAppSettings, createWhatsAppSendLog, updateWhatsAppSendLog, listWhatsAppSendLogs, getEvolutionConfig, evolutionRequest, getManagedInstance, createManagedInstance, getManagedInstanceStatus, deleteManagedInstance };
+module.exports = { DEFAULT_TEMPLATES, MANAGED_INSTANCE_NAME, normalizePhone, renderTemplate, buildVoucherText, buildVoucherPdf, sendEvolutionMessage, sendEvolutionDocument, checkWhatsAppNumber, typingDelayMs, enqueueSend, messageIdFrom, findRecentSuccessfulSend, initWhatsApp, getWhatsAppSettings, saveWhatsAppSettings, createWhatsAppSendLog, updateWhatsAppSendLog, listWhatsAppSendLogs, getEvolutionConfig, evolutionRequest, getManagedInstance, createManagedInstance, getManagedInstanceStatus, deleteManagedInstance };

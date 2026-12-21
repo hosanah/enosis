@@ -35,16 +35,16 @@ test('monta voucher com dados principais da marcação', () => {
   assert.match(voucher, /Apartamento: A12/);
 });
 
-test('envia mensagem à Evolution com instância e chave configuradas', async () => {
+test('envia texto à Evolution Go com o token da instância', async () => {
   let request;
   const result = await sendEvolutionMessage({ baseUrl: 'https://evolution.local', instance: 'hotel', apiKey: 'secret', phone: '5581999991234', text: 'Olá' }, async (url, options) => {
     request = { url, options };
-    return { ok: true, json: async () => ({ key: { id: 'm1' } }) };
+    return { ok: true, json: async () => ({ message: 'success', data: { Info: { ID: 'm1' } } }) };
   });
-  assert.equal(request.url, 'https://evolution.local/message/sendText/hotel');
+  assert.equal(request.url, 'https://evolution.local/send/text');
   assert.equal(request.options.headers.apikey, 'secret');
   assert.deepEqual(JSON.parse(request.options.body), { number: '5581999991234', text: 'Olá' });
-  assert.equal(result.key.id, 'm1');
+  assert.equal(result.data.Info.ID, 'm1');
 });
 
 test('propaga erro HTTP da Evolution sem fingir envio bem-sucedido', async () => {
@@ -57,4 +57,15 @@ test('telefone já normalizado com + não ganha 55 de novo (número dos EUA)', (
   assert.equal(primeira, '12487590437');
   assert.equal(normalizePhone(`+${primeira}`), '12487590437');
   assert.equal(normalizePhone(`+${normalizePhone('11987654321')}`), '5511987654321');
+});
+
+test('fila de envio respeita o intervalo mínimo entre conversas', async () => {
+  const { enqueueSend } = require('../services/whatsapp');
+  process.env.WHATSAPP_MIN_INTERVAL_MS = '150';
+  const starts = [];
+  await Promise.all([1, 2, 3].map(() => enqueueSend(async () => { starts.push(Date.now()); })));
+  delete process.env.WHATSAPP_MIN_INTERVAL_MS;
+  assert.equal(starts.length, 3);
+  assert.ok(starts[1] - starts[0] >= 140);
+  assert.ok(starts[2] - starts[1] >= 140);
 });

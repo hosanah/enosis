@@ -40,6 +40,11 @@
     - Optional: `ORACLE_CLIENT_LIB_DIR` if using thick client
     - Pool tuning (optional, sane defaults in `config/oracle.js`): `ORACLE_POOL_MIN` (1), `ORACLE_POOL_MAX` (10), `ORACLE_POOL_TIMEOUT` (60s idle), `ORACLE_POOL_PING_INTERVAL` (30s), `ORACLE_QUEUE_TIMEOUT_MS` (30000), `ORACLE_EXPIRE_TIME_MIN` (2, network keepalive), `ORACLE_CALL_TIMEOUT_MS` (120000), `ORACLE_RECONNECT_INTERVAL_MS` (15000), `ORACLE_RESET_AFTER_FAILURES` (3)
     - The wrapper drops broken connections, retries SELECTs once, recreates the pool after repeated connection failures and keeps retrying in background if Oracle is down at startup — no API restart needed.
+  - WhatsApp (Evolution Go, https://github.com/EvolutionAPI/evolution-go):
+    - `EVOLUTION_API_URL` (ex.: `http://servidor:8080`) e `EVOLUTION_API_KEY` = `GLOBAL_API_KEY` do servidor Evolution Go (usada só em criar/listar/apagar instância).
+    - O token da instância é gerado pelo backend na criação e fica no SQLite (`whatsapp_instance.token`); os envios usam esse token.
+    - Antiban (opcionais): `WHATSAPP_MIN_INTERVAL_MS` (12000, intervalo mínimo entre conversas), `WHATSAPP_TYPING_MIN_MS`/`WHATSAPP_TYPING_MAX_MS` (1500/4000, "digitando..." antes de cada mensagem).
+    - Antes de enviar, o número é conferido em `/user/check`; sem WhatsApp, nada é enviado. A mesma reserva não é reenviada com sucesso em menos de 10 min.
   - Refresh/Register endpoints: set `API_KEY` if calling `/auth/refresh` or `/auth/register` from trusted clients
 
 **How To Run (Docker)**

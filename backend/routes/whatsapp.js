@@ -1,6 +1,6 @@
 const express = require('express');
 const { getAuthDb } = require('../config/authdb');
-const { getWhatsAppSettings, saveWhatsAppSettings, normalizePhone, renderTemplate, buildVoucherText, buildVoucherPdf, sendEvolutionMessage, sendEvolutionDocument, getManagedInstance, createManagedInstance, getManagedInstanceStatus, deleteManagedInstance, createWhatsAppSendLog, updateWhatsAppSendLog, listWhatsAppSendLogs } = require('../services/whatsapp');
+const { getWhatsAppSettings, saveWhatsAppSettings, normalizePhone, renderTemplate, buildVoucherText, buildVoucherPdf, sendEvolutionMessage, sendEvolutionDocument, checkWhatsAppNumber, typingDelayMs, enqueueSend, messageIdFrom, findRecentSuccessfulSend, getManagedInstance, createManagedInstance, getManagedInstanceStatus, deleteManagedInstance, createWhatsAppSendLog, updateWhatsAppSendLog, listWhatsAppSendLogs } = require('../services/whatsapp');
 
 const router = express.Router();
 const events = ['natal', 'anonovo'];
@@ -22,12 +22,12 @@ async function createPreview(evento, data, phone, validatePhone = true) {
 }
 
 function readableSendError(error) {
-  const message = String(error?.message || 'Falha ao enviar pela Evolution API.').trim();
+  const message = String(error?.message || 'Falha ao enviar pela Evolution Go.').trim();
   if (/<!doctype|<html[\s>]/i.test(message)) {
-    return 'A Evolution API retornou uma página HTML em vez de uma resposta de API. Verifique o endereço configurado.';
+    return 'A Evolution Go retornou uma página HTML em vez de uma resposta de API. Verifique o endereço configurado.';
   }
   if (error?.cause?.code) {
-    return `Não foi possível conectar à Evolution API (${error.cause.code}). Verifique o endereço e a conectividade.`;
+    return `Não foi possível conectar à Evolution Go (${error.cause.code}). Verifique o endereço e a conectividade.`;
   }
   return message.replace(/\s+/g, ' ').slice(0, 500);
 }
@@ -93,35 +93,43 @@ router.post('/send', async (req, res) => {
   try {
     const preview = await createPreview(payload.evento, payload.data, payload.telefone);
     const instance = await getManagedInstance(db);
-    if (!instance) {
+    if (!instance || !instance.token) {
       const error = new Error('Crie e conecte a instância WhatsApp antes de enviar mensagens.');
       error.status = 409;
       throw error;
     }
+    const recent = await findRecentSuccessfulSend(db, payload.evento, payload.data?.numreserva);
+    if (recent && !payload.forcarReenvio) {
+      const error = new Error('Esta confirmação já foi enviada com sucesso há poucos minutos. Aguarde antes de reenviar para não repetir a mensagem ao hóspede.');
+      error.status = 409;
+      throw error;
+    }
+    const evolution = { baseUrl: process.env.EVOLUTION_API_URL, apiKey: instance.token };
+    // preview.telefone já vem normalizado (só dígitos, com DDI); o '+' evita que seja
+    // normalizado de novo e ganhe um 55 extra (ex.: +1 com 11 dígitos virava 551...)
+    const phone = `+${preview.telefone}`;
     const voucherPdf = await buildVoucherPdf({ ...payload.data, evento: payload.evento });
-    const textResult = await sendEvolutionMessage({
-      baseUrl: process.env.EVOLUTION_API_URL,
-      apiKey: process.env.EVOLUTION_API_KEY,
-      instance: instance.name,
-      // preview.telefone já vem normalizado (só dígitos, com DDI); o '+' evita que seja
-      // normalizado de novo e ganhe um 55 extra (ex.: +1 com 11 dígitos virava 551...)
-      phone: `+${preview.telefone}`,
-      text: preview.mensagem
+    const { textResult, voucherResult } = await enqueueSend(async () => {
+      const check = await checkWhatsAppNumber({ ...evolution, phone });
+      if (!check.exists) {
+        const error = new Error(`O número ${preview.telefone} não tem WhatsApp. Confira o telefone do hóspede; nada foi enviado.`);
+        error.status = 422;
+        throw error;
+      }
+      const textResult = await sendEvolutionMessage({ ...evolution, phone, text: preview.mensagem, delay: typingDelayMs() });
+      confirmationSent = true;
+      const voucherResult = await sendEvolutionDocument({
+        ...evolution,
+        phone,
+        pdfBuffer: voucherPdf,
+        fileName: `voucher-${payload.evento}-${String(payload.data?.numreserva || 'reserva').replace(/[^a-zA-Z0-9_-]/g, '')}.pdf`,
+        caption: 'Segue o voucher da sua reserva em PDF.',
+        delay: typingDelayMs()
+      });
+      return { textResult, voucherResult };
     });
-    confirmationSent = true;
-    const voucherResult = await sendEvolutionDocument({
-      baseUrl: process.env.EVOLUTION_API_URL,
-      apiKey: process.env.EVOLUTION_API_KEY,
-      instance: instance.name,
-      // preview.telefone já vem normalizado (só dígitos, com DDI); o '+' evita que seja
-      // normalizado de novo e ganhe um 55 extra (ex.: +1 com 11 dígitos virava 551...)
-      phone: `+${preview.telefone}`,
-      pdfBuffer: voucherPdf,
-      fileName: `voucher-${payload.evento}-${String(payload.data?.numreserva || 'reserva').replace(/[^a-zA-Z0-9_-]/g, '')}.pdf`,
-      caption: 'Segue o voucher da sua reserva em PDF.'
-    });
-    const messageId = voucherResult?.key?.id || voucherResult?.message?.id || null;
-    const textMessageId = textResult?.key?.id || textResult?.message?.id || null;
+    const messageId = messageIdFrom(voucherResult);
+    const textMessageId = messageIdFrom(textResult);
     const successMessage = `Mensagem e voucher PDF enviados com sucesso para ${preview.telefone}.`;
     if (sendLogId) {
       try { await updateWhatsAppSendLog(db, sendLogId, 'success', successMessage, messageId); }

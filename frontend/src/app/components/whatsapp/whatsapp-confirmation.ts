@@ -56,5 +56,5 @@ export class WhatsAppConfirmationComponent implements OnChanges {
       });
     }, 250);
   }
-  send() { if (!this.booking || !this.preview) return; this.sending = true; this.feedback = ''; this.sendError = false; if (!this.allowResend && this.config?.action === 'both') this.printRequested.emit(this.booking); this.whatsapp.send({ evento: this.evento, data: this.booking, telefone: this.phone }).subscribe({ next: ({ message }) => { this.sending = false; this.feedback = message || `Mensagem enviada para ${this.preview?.telefone}.`; }, error: error => { this.sending = false; this.sendError = true; this.feedback = error?.error?.error || 'Falha ao enviar pela Evolution API.'; } }); }
+  send() { if (!this.booking || !this.preview) return; this.sending = true; this.feedback = ''; this.sendError = false; if (!this.allowResend && this.config?.action === 'both') this.printRequested.emit(this.booking); this.whatsapp.send({ evento: this.evento, data: this.booking, telefone: this.phone }).subscribe({ next: ({ message }) => { this.sending = false; this.feedback = message || `Mensagem enviada para ${this.preview?.telefone}.`; }, error: error => { this.sending = false; this.sendError = true; this.feedback = error?.error?.error || 'Falha ao enviar pela Evolution Go.'; } }); }
 }

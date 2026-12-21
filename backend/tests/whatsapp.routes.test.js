@@ -5,25 +5,42 @@ const sqlite3 = require('sqlite3').verbose();
 const authDb = require('../config/authdb');
 const { initWhatsApp } = require('../services/whatsapp');
 
-test('rotas cobrem configuração, prévia e envio simulado pela Evolution', async (t) => {
+test('rotas cobrem configuração, prévia e envio simulado pela Evolution Go', async (t) => {
   const db = new sqlite3.Database(':memory:');
   await initWhatsApp(db);
   authDb.getAuthDb = () => db;
   process.env.EVOLUTION_API_URL = 'https://evolution.test';
   process.env.EVOLUTION_API_KEY = 'test-key';
+  process.env.WHATSAPP_MIN_INTERVAL_MS = '0';
+  process.env.WHATSAPP_TYPING_MIN_MS = '0';
+  process.env.WHATSAPP_TYPING_MAX_MS = '0';
   const originalFetch = global.fetch;
   const sent = [];
+  const checked = [];
   let createCalls = 0;
+  let createdToken = null;
+  let loggedIn = false;
   global.fetch = async (url, options = {}) => {
+    const json = (data) => ({ ok: true, status: 200, json: async () => data });
     if (url.endsWith('/instance/create')) {
       createCalls++;
-      return { ok: true, json: async () => ({ instance: { instanceName: 'enosis-whatsapp', status: 'created' }, qrcode: { base64: 'data:image/png;base64,qr' } }) };
+      assert.equal(options.headers.apikey, 'test-key');
+      createdToken = JSON.parse(options.body).token;
+      return json({ message: 'success', data: { id: 'uuid-1', name: 'enosis-whatsapp', token: createdToken } });
     }
-    if (url.includes('/instance/connectionState/')) return { ok: true, json: async () => ({ instance: { state: 'open' } }) };
-    if (url.includes('/instance/connect/')) return { ok: true, json: async () => ({ qrcode: { base64: 'data:image/png;base64,qr' } }) };
-    if (url.includes('/instance/delete/')) return { ok: true, json: async () => ({ status: 'SUCCESS' }) };
-    sent.push({ url, options, body: JSON.parse(options.body) });
-    return { ok: true, json: async () => ({ key: { id: `msg-${sent.length}` } }) };
+    if (url.endsWith('/instance/connect')) { assert.equal(options.headers.apikey, createdToken); return json({ message: 'success', data: {} }); }
+    if (url.endsWith('/instance/qr')) return json({ message: 'success', data: { qrcode: 'data:image/png;base64,qr', code: 'x' } });
+    if (url.endsWith('/instance/status')) return json({ message: 'success', data: { Connected: true, LoggedIn: loggedIn, Name: 'Hotel' } });
+    if (url.endsWith('/instance/delete/uuid-1')) { assert.equal(options.headers.apikey, 'test-key'); return json({ message: 'success' }); }
+    if (url.endsWith('/user/check')) {
+      const number = JSON.parse(options.body).number[0];
+      checked.push(number);
+      return json({ message: 'success', data: { Users: [{ Query: number, IsInWhatsapp: number !== '5581900000000' }] } });
+    }
+    assert.equal(options.headers.apikey, createdToken);
+    const body = options.body instanceof FormData ? Object.fromEntries(options.body.entries()) : JSON.parse(options.body);
+    sent.push({ url, options, body });
+    return json({ message: 'success', data: { Info: { ID: `msg-${sent.length}` } } });
   };
   const app = express();
   app.use(express.json());
@@ -42,9 +59,15 @@ test('rotas cobrem configuração, prévia e envio simulado pela Evolution', asy
   assert.equal(created.data.qrcode, 'data:image/png;base64,qr');
   assert.equal(createCalls, 1);
 
+  const waiting = await request('/instance/status').then((response) => response.json());
+  assert.equal(waiting.data.status, 'created');
+  assert.equal(waiting.data.qrcode, 'data:image/png;base64,qr');
+
+  loggedIn = true;
   const status = await request('/instance/status').then((response) => response.json());
   assert.equal(status.data.status, 'open');
   assert.equal(status.data.name, 'enosis-whatsapp');
+  assert.equal(status.data.qrcode, null);
 
   const duplicate = await request('/instance', { method: 'POST' });
   assert.equal(duplicate.status, 409);
@@ -67,15 +90,25 @@ test('rotas cobrem configuração, prévia e envio simulado pela Evolution', asy
   assert.equal(sentResult.textMessageId, 'msg-1');
   assert.equal(sentResult.messageId, 'msg-2');
   assert.equal(sent.length, 2);
-  assert.equal(sent[0].url, 'https://evolution.test/message/sendText/enosis-whatsapp');
+  assert.deepEqual(checked, ['5581999991234']);
+  assert.equal(sent[0].url, 'https://evolution.test/send/text');
   assert.equal(sent[0].body.number, '5581999991234');
   assert.match(sent[0].body.text, /Ana/);
   assert.doesNotMatch(sent[0].body.text, /VOUCHER NATAL/);
-  assert.equal(sent[1].url, 'https://evolution.test/message/sendMedia/enosis-whatsapp');
-  assert.equal(sent[1].body.mediatype, 'document');
-  assert.equal(sent[1].body.mimetype, 'application/pdf');
-  assert.match(sent[1].body.fileName, /voucher-natal-42\.pdf/);
-  assert.equal(Buffer.from(sent[1].body.media, 'base64').subarray(0, 5).toString(), '%PDF-');
+  assert.equal(sent[1].url, 'https://evolution.test/send/media');
+  assert.equal(sent[1].body.type, 'document');
+  assert.match(sent[1].body.filename, /voucher-natal-42\.pdf/);
+  assert.equal(sent[1].body.file.type, 'application/pdf');
+  assert.equal(Buffer.from(await sent[1].body.file.arrayBuffer()).subarray(0, 5).toString(), '%PDF-');
+
+  const repeated = await request('/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload) });
+  assert.equal(repeated.status, 409);
+  assert.equal(sent.length, 2);
+
+  const semWhatsapp = await request('/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...payload, telefone: '81 90000-0000', data: { ...payload.data, numreserva: '43' } }) });
+  assert.equal(semWhatsapp.status, 422);
+  assert.match((await semWhatsapp.json()).error, /não tem WhatsApp/);
+  assert.equal(sent.length, 2);
 
   const deleted = await request('/instance', { method: 'DELETE' }).then((response) => response.json());
   assert.equal(deleted.ok, true);
