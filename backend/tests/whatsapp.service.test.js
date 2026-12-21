@@ -94,3 +94,21 @@ test('migração preserva o template salvo e acrescenta variações com o convit
   assert.equal(settings.templates.natal[0], 'Texto personalizado {{hospede}}\n\nPode responder *OK* se confirma a marcação. ✅');
   assert.ok(settings.templates.anonovo.every((template) => template.endsWith('Pode responder *OK* se confirma a marcação. ✅')));
 });
+
+test('initWhatsApp termina com o wrapper do authdb (run/get/all sempre com params)', async () => {
+  const sqlite3 = require('sqlite3').verbose();
+  const { initWhatsApp, getWhatsAppSettings } = require('../services/whatsapp');
+  const raw = new sqlite3.Database(':memory:');
+  // Mesmo formato de getAuthDb(): o 2º argumento é sempre params, o callback é o 3º.
+  const wrapper = {
+    get(sql, params = [], cb) { raw.get(sql, params, cb); },
+    all(sql, params = [], cb) { raw.all(sql, params, cb); },
+    run(sql, params = [], cb) { raw.run(sql, params, cb); }
+  };
+  const timeout = new Promise((_, reject) => setTimeout(() => reject(new Error('initWhatsApp travou')), 3000));
+  await Promise.race([initWhatsApp(wrapper), timeout]);
+  await Promise.race([initWhatsApp(wrapper), timeout]);
+  const settings = await getWhatsAppSettings(wrapper);
+  raw.close();
+  assert.equal(settings.templates.natal.length, 4);
+});

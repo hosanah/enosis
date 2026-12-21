@@ -296,7 +296,7 @@ async function initWhatsApp(db) {
     status TEXT NOT NULL DEFAULT 'creating', updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`);
   // Evolution Go: cada instância tem id (UUID) e token próprios.
-  const instanceColumns = await new Promise((resolve, reject) => db.all('PRAGMA table_info(whatsapp_instance)', (error, rows) => error ? reject(error) : resolve(rows || [])));
+  const instanceColumns = await dbAll(db, 'PRAGMA table_info(whatsapp_instance)');
   if (!instanceColumns.some((column) => column.name === 'instance_id')) await dbRun(db, 'ALTER TABLE whatsapp_instance ADD COLUMN instance_id TEXT');
   if (!instanceColumns.some((column) => column.name === 'token')) await dbRun(db, 'ALTER TABLE whatsapp_instance ADD COLUMN token TEXT');
   // Registro antigo da Evolution API (sem token) não serve na Evolution Go: a instância deve ser criada de novo.
