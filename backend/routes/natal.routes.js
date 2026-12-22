@@ -27,7 +27,7 @@ router.get('/reservas', async (req, res) => {
       "RV.IDRESERVASFRONT = MH.IDRESERVASFRONT",
       "MH.IDHOSPEDE = H.IDHOSPEDE",
       "MH.PRINCIPAL = 'S'",
-      "RV.STATUSRESERVA = 2"
+      "RV.STATUSRESERVA IN (1,2)"
     ];
     const params = [];
 
