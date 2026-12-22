@@ -21,6 +21,7 @@ type Reserva = {
   data_checkout: Date | null;
   qtd_hospedes?: number;
   total_hospedes?: number;
+  status?: number;
   numreserva?: string;
   telefone?: string;
 };
@@ -174,7 +175,8 @@ export class ReservaNatalComponent implements OnInit {
           data_checkin: r.data_checkin ? new Date(r.data_checkin) : null,
           data_checkout: r.data_checkout ? new Date(r.data_checkout) : null,
           qtd_hospedes: (r as any).qtd_hospedes ?? undefined,
-          total_hospedes: (r as any).total_hospedes ?? (r as any).TOTALHOSPEDES ?? undefined
+          total_hospedes: (r as any).total_hospedes ?? (r as any).TOTALHOSPEDES ?? undefined,
+          status: r.status ?? undefined
         }));
         this.reservasFiltradas = [...this.reservas];
         this.reservaSelecionada = null;

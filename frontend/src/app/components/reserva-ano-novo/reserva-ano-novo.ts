@@ -21,6 +21,7 @@ type Reserva = {
   data_checkout: Date | null;
   qtd_hospedes?: number;
   total_hospedes?: number;
+  status?: number;
   numreserva?: string;
   telefone?: string;
 };
@@ -209,7 +210,8 @@ export class ReservaAnoNovoComponent implements OnInit {
             data_checkout: r.data_checkout ? new Date(r.data_checkout) : null,
             qtd_hospedes: (r as any).qtd_hospedes ?? undefined,
             total_hospedes:
-              (r as any).total_hospedes ?? (r as any).TOTALHOSPEDES ?? undefined
+              (r as any).total_hospedes ?? (r as any).TOTALHOSPEDES ?? undefined,
+            status: r.status ?? undefined
           }));
           this.reservasFiltradas = [...this.reservas];
           if (!this.reservasFiltradas.length) {
