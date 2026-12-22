@@ -74,6 +74,7 @@
               <th>Check-in</th>
               <th>Check-out</th>
               <th>Hóspedes</th>
+              <th>Status</th>
               <th style="width: 1%">Ações</th>
             </tr>
           </ng-template>
@@ -84,6 +85,7 @@
               <td>{{ r.data_checkin | date: 'dd/MM/yyyy' }}</td>
               <td>{{ r.data_checkout | date: 'dd/MM/yyyy' }}</td>
               <td>{{ r.total_hospedes ?? r.qtd_hospedes ?? '-' }}</td>
+              <td>{{ r.status }}</td>
               <td>
                 <button pButton type="button" (click)="onSelecionarReserva(r)" class="p-button-sm p-button-outlined">
                   Selecionar Reserva

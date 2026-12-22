@@ -14,6 +14,14 @@
       'Quando habilitada, permite que o mesmo apartamento esteja vinculado a mais de uma reserva/evento.',
     valor: 'true',
     habilitado: 1
+  },
+  {
+    code: 'INCLUIR_RESERVAS_STATUS_1',
+    nome: 'Incluir reservas confirmadas (sem check-in) no Natal e Ano Novo',
+    descricao:
+      'Quando habilitada, a busca de reservas e o relatório de UHs sem marcação consideram as reservas confirmadas (status 1) e as em check-in (status 2). Desabilitada, somente as em check-in.',
+    valor: 'true',
+    habilitado: 1
   }
 ];
 
@@ -27,7 +35,7 @@ async function seedDiretrizes(db) {
   // remove quaisquer diretrizes antigas que não façam parte do conjunto fixo
   await new Promise((resolve, reject) => {
     db.run(
-      'DELETE FROM diretrizes WHERE code NOT IN (?, ?)',
+      `DELETE FROM diretrizes WHERE code NOT IN (${allowedCodes.map(() => '?').join(', ')})`,
       allowedCodes,
       (err) => (err ? reject(err) : resolve())
     );

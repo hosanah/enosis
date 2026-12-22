@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { getOracle } = require('../config/oracle');
+const { filtroStatusReserva } = require('../services/status-reserva');
 const { getAuthDb } = require('../config/authdb');
 
 const phoneExpr = `CASE
@@ -29,7 +30,7 @@ router.get('/reservas', async (req, res) => {
       'RV.IDRESERVASFRONT = MH.IDRESERVASFRONT',
       'MH.IDHOSPEDE = H.IDHOSPEDE',
       "MH.PRINCIPAL = 'S'",
-      'RV.STATUSRESERVA IN (1,2)'
+      await filtroStatusReserva()
     ];
     const params = [];
 
@@ -57,6 +58,7 @@ router.get('/reservas', async (req, res) => {
              RV.DATACHEGPREVISTA AS DATACHECKIN,
              RV.DATAPARTPREVISTA AS DATACHECKOUT,
              H.NOME || ' ' || H.SOBRENOME AS NOMECOMPLETO,
+             RV.STATUSRESERVA AS STATUS,
              MAX(${phoneExpr}) AS TELEFONE,
              (SELECT COUNT(MH2.IDHOSPEDE)
                 FROM CM.MOVIMENTOHOSPEDES MH2
@@ -67,7 +69,7 @@ router.get('/reservas', async (req, res) => {
         LEFT JOIN CM.VWENDERECO VE ON VE.IDPESSOA = H.IDHOSPEDE
         LEFT JOIN CM.TELENDPESS TEL ON TEL.IDENDERECO = VE.IDENDERECO
        WHERE ${conditions.join(' AND ')}
-       GROUP BY RV.IDRESERVASFRONT, RV.NUMRESERVA, RV.CODUH,
+       GROUP BY RV.IDRESERVASFRONT, RV.NUMRESERVA, RV.CODUH, RV.STATUSRESERVA,
                 RV.DATACHEGPREVISTA, RV.DATAPARTPREVISTA,
                 H.NOME || ' ' || H.SOBRENOME
        ORDER BY RV.DATACHEGPREVISTA DESC
@@ -105,7 +107,8 @@ router.get('/reservas', async (req, res) => {
         r.NOME_HOSPEDE ??
         r.nome_hospede,
       telefone: r.TELEFONE ?? r.telefone ?? '',
-      total_hospedes: r.TOTALHOSPEDES ?? r.totalhospedes
+      total_hospedes: r.TOTALHOSPEDES ?? r.totalhospedes,
+      status: r.STATUS ?? r.status
     }));
 
     res.json({ data, total, page, size });
