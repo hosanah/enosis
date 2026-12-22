@@ -17,9 +17,9 @@
   },
   {
     code: 'INCLUIR_RESERVAS_STATUS_1',
-    nome: 'Incluir reservas com status 1 no Natal e Ano Novo',
+    nome: 'Incluir reservas confirmadas (sem check-in) no Natal e Ano Novo',
     descricao:
-      'Quando habilitada, a busca de reservas e o relatório de UHs sem marcação consideram as reservas do CM com status 1 e 2. Desabilitada, somente as de status 2.',
+      'Quando habilitada, a busca de reservas e o relatório de UHs sem marcação consideram as reservas confirmadas (status 1) e as em check-in (status 2). Desabilitada, somente as em check-in.',
     valor: 'true',
     habilitado: 1
   }

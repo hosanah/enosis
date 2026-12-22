@@ -10,6 +10,7 @@ import { MessageService, ConfirmationService } from 'primeng/api';
 import { ConfirmDialogModule } from 'primeng/confirmdialog';
 import { CardModule } from 'primeng/card';
 import { ReservaAnoNovoService } from '../../services/reserva-ano-novo.service';
+import { nomeStatusReserva } from '../../services/status-reserva';
 import { WhatsAppConfirmationComponent } from '../whatsapp/whatsapp-confirmation';
 import { VoucherTexts, WhatsAppService } from '../../services/whatsapp.service';
 
@@ -21,7 +22,7 @@ type Reserva = {
   data_checkout: Date | null;
   qtd_hospedes?: number;
   total_hospedes?: number;
-  status?: number;
+  status?: string;
   numreserva?: string;
   telefone?: string;
 };
@@ -211,7 +212,7 @@ export class ReservaAnoNovoComponent implements OnInit {
             qtd_hospedes: (r as any).qtd_hospedes ?? undefined,
             total_hospedes:
               (r as any).total_hospedes ?? (r as any).TOTALHOSPEDES ?? undefined,
-            status: r.status ?? undefined
+            status: nomeStatusReserva(r.status)
           }));
           this.reservasFiltradas = [...this.reservas];
           if (!this.reservasFiltradas.length) {
