@@ -1,58 +1,14 @@
 const express = require('express');
 const router = express.Router();
 const { getAuthDb } = require('../config/authdb');
+const { seedDiretrizes } = require('../config/diretrizes.seed');
 
-// Lista diretrizes; se vazio, cria padrões
+// Lista diretrizes; cria as que faltarem com o valor padrão
 router.get('/', async (req, res) => {
   try {
     const db = getAuthDb();
-    const list = await new Promise((resolve, reject) => {
-      db.all('SELECT code, nome, descricao, valor, habilitado FROM diretrizes ORDER BY nome', [], (err, rows) => {
-        if (err) return reject(err);
-        resolve(rows || []);
-      });
-    });
-
-    if (!list || list.length === 0) {
-      const defaults = [
-        {
-          code: 'PERMITIR_QUANTIDADE_MAIOR_HOSPEDES',
-          nome: 'Permite cadastro de reserva com número informado maior que número de hóspedes no apartamento',
-          descricao: 'Quando habilitada, permite marcar quantidade de lugares maior do que o número de hóspedes da reserva.',
-          valor: 'true',
-          habilitado: 1
-        },
-        {
-          code: 'PERMITIR_APTO_MULTI_RESERVAS',
-          nome: 'Permitir o mesmo apartamento marcar duas ou mais reservas',
-          descricao: 'Quando habilitada, permite que o mesmo apartamento esteja vinculado a mais de uma reserva/evento.',
-          valor: 'true',
-          habilitado: 1
-        }
-      ];
-      for (const d of defaults) {
-        await new Promise((resolve, reject) => {
-          db.run(
-            'INSERT OR IGNORE INTO diretrizes (code, nome, descricao, valor, habilitado) VALUES (?, ?, ?, ?, ?)',
-            [d.code, d.nome, d.descricao, d.valor, d.habilitado],
-            (err) => (err ? reject(err) : resolve())
-          );
-        });
-      }
-    }
-
-    // Garante que só as duas diretrizes desejadas existam
-    const allowedCodes = [
-      'PERMITIR_QUANTIDADE_MAIOR_HOSPEDES',
-      'PERMITIR_APTO_MULTI_RESERVAS'
-    ];
-    await new Promise((resolve, reject) => {
-      db.run(
-        'DELETE FROM diretrizes WHERE code NOT IN (?, ?)',
-        allowedCodes,
-        (err) => (err ? reject(err) : resolve())
-      );
-    });
+    // Garante que existam somente as diretrizes fixas (config/diretrizes.seed.js)
+    await seedDiretrizes(db);
 
     const refreshed = await new Promise((resolve, reject) => {
       db.all('SELECT code, nome, descricao, valor, habilitado FROM diretrizes ORDER BY nome', [], (err, rows) => {

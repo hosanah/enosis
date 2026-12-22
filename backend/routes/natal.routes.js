@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { getOracle } = require('../config/oracle');
+const { filtroStatusReserva } = require('../services/status-reserva');
 const { getAuthDb } = require('../config/authdb');
 
 const phoneExpr = `CASE
@@ -27,7 +28,7 @@ router.get('/reservas', async (req, res) => {
       "RV.IDRESERVASFRONT = MH.IDRESERVASFRONT",
       "MH.IDHOSPEDE = H.IDHOSPEDE",
       "MH.PRINCIPAL = 'S'",
-      "RV.STATUSRESERVA IN (1,2)"
+      await filtroStatusReserva()
     ];
     const params = [];
 

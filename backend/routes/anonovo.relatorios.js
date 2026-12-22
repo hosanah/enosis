@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { getOracle } = require('../config/oracle');
+const { filtroStatusReserva } = require('../services/status-reserva');
 const PDFDocument = require('pdfkit');
 const { COLORS, getEnotelLogoPath, drawReportHeader, drawTableHeaderBackground, drawSummaryCard } = require('../services/report-branding');
 
@@ -74,6 +75,7 @@ function desenharSumario(doc, totalVagas, totalOcupadas, marcacoesPorDia) {
 }
 
 async function getUhsSemMarcacao(db, idhotel) {
+  const filtroStatus = await filtroStatusReserva();
   const buildSql = (telefoneExpr) => `
     WITH RESERVAS_BASE AS (
       SELECT
@@ -93,7 +95,7 @@ async function getUhsSemMarcacao(db, idhotel) {
       JOIN CM.HOSPEDE H
         ON H.IDHOSPEDE = MH.IDHOSPEDE
       WHERE MH.PRINCIPAL = 'S'
-        AND RV.STATUSRESERVA IN (1,2)
+        AND ${filtroStatus}
         AND RV.IDHOTEL = ?
         AND TRUNC(TO_DATE('31/12/' || EXTRACT(YEAR FROM RV.DATACHEGPREVISTA), 'DD/MM/YYYY')) >= TRUNC(RV.DATACHEGPREVISTA)
         AND TRUNC(TO_DATE('31/12/' || EXTRACT(YEAR FROM RV.DATACHEGPREVISTA), 'DD/MM/YYYY')) < TRUNC(RV.DATAPARTPREVISTA)
