@@ -37,6 +37,20 @@ export const routes: Routes = [
     loadComponent: () => import('./components/mapa-mesas/mapa-mesas').then(m => m.MapaMesasComponent)
   },
 
+  // Automarcação: o hóspede marca a própria mesa (sem login)
+  {
+    path: 'marcar-natal',
+    title: 'Marque sua mesa',
+    data: { evento: 'natal' },
+    loadComponent: () => import('./components/automarcacao/automarcacao').then(m => m.AutomarcacaoComponent)
+  },
+  {
+    path: 'marcar-ano-novo',
+    title: 'Marque sua mesa',
+    data: { evento: 'anonovo' },
+    loadComponent: () => import('./components/automarcacao/automarcacao').then(m => m.AutomarcacaoComponent)
+  },
+
   // Rotas protegidas dentro do layout principal
   {
     path: '',
@@ -51,6 +65,7 @@ export const routes: Routes = [
       { path: 'reserva-natal', loadComponent: () => import('./components/reserva-natal/reserva-natal').then(m => m.ReservaNatalComponent) },
       { path: 'reserva-ano-novo', loadComponent: () => import('./components/reserva-ano-novo/reserva-ano-novo').then(m => m.ReservaAnoNovoComponent) },
       { path: 'diretrizes', loadComponent: () => import('./components/diretrizes/diretrizes').then(m => m.DiretrizesComponent) },
+      { path: 'automarcacao', loadComponent: () => import('./components/automarcacao-config/automarcacao-config').then(m => m.AutomarcacaoConfigComponent) },
       { path: 'relatorios', loadComponent: () => import('./components/relatorios/relatorios').then(m => m.RelatoriosComponent) },
       { path: 'whatsapp', loadComponent: () => import('./components/whatsapp/whatsapp').then(m => m.WhatsAppComponent) },
       

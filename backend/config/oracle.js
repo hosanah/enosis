@@ -384,6 +384,25 @@ function getOracle() {
         return { rows: res.rows || [], rowCount: res.rowsAffected || 0 };
       }, opts);
     },
+    // Executa várias instruções na mesma conexão: grava tudo ou nada.
+    // fn recebe uma função query(sql, params); se fn lançar erro, desfaz com rollback.
+    async transaction(fn, opts = {}) {
+      return withConnection('TRANSACTION', async (conn) => {
+        const query = async (sql, params = []) => {
+          const { sql: q, params: p } = convertSql(sql, params);
+          const res = await conn.execute(q, toOracleBinds(p), { autoCommit: false });
+          return { rows: res.rows || [], rowCount: res.rowsAffected || 0 };
+        };
+        try {
+          const resultado = await fn(query);
+          await conn.commit();
+          return resultado;
+        } catch (err) {
+          try { await conn.rollback(); } catch (_) { /* fechar a conexão também desfaz */ }
+          throw err;
+        }
+      }, opts);
+    },
     get(sql, params = [], callback) {
       this.all(sql, params, (err, rows) => {
         if (err) return callback(err);

@@ -46,6 +46,11 @@
     - Antiban (opcionais): `WHATSAPP_MIN_INTERVAL_MS` (12000, intervalo mínimo entre conversas), `WHATSAPP_TYPING_MIN_MS`/`WHATSAPP_TYPING_MAX_MS` (1500/4000, "digitando..." antes de cada mensagem).
     - Antes de enviar, o número é conferido em `/user/check`; sem WhatsApp, nada é enviado. A mesma reserva não é reenviada com sucesso em menos de 10 min.
     - Envio é uma mensagem de texto só (sem PDF). Templates ficam em `whatsapp_templates` (vários por evento, até 10); a prévia sorteia um e o envio usa o mesmo `templateIndex`. Todos terminam com o convite para responder OK.
+  - Automarcação (o hóspede marca a própria mesa, sem login):
+    - Telas `/marcar-ano-novo` e `/marcar-natal`; configuração em `/automarcacao` (liga/desliga, data do evento, prazo, WhatsApp do atendente e diretrizes, no SQLite `automarcacao_config`). Começa desligada.
+    - API pública em `/publico/automarcacao/:evento` (só ela precisa ser aberta para a internet). A gravação usa `getOracle().transaction()`: ocupa todas as cadeiras pedidas ou nenhuma.
+    - Acesso externo: endereço da API em `frontend/public/automarcacao.json` (`apiUrl`; vazio usa o do build) e domínio da tela em `CORS_ORIGIN`.
+    - Limites por IP a cada 15 min (opcionais): `AUTOMARCACAO_MAX_ERROS` (30) e `AUTOMARCACAO_MAX_IDENTIFICACOES` (150).
   - Refresh/Register endpoints: set `API_KEY` if calling `/auth/refresh` or `/auth/register` from trusted clients
 
 **How To Run (Docker)**
