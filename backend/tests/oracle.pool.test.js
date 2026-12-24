@@ -2,6 +2,12 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const oracledb = require('oracledb');
 
+// Como o node-oracledb: se vier argumento, precisa ser objeto; senão a conexão não volta ao pool
+function fecharComoOracledb(state, args) {
+  if (args.length && (typeof args[0] !== 'object' || !args[0])) throw new Error('NJS-005: invalid value for parameter 1');
+  state.closed.push(args[0] || null);
+}
+
 function makeFakePool(behaviour) {
   const state = { closed: [], created: 0 };
   oracledb.createPool = async (cfg) => {
@@ -11,7 +17,7 @@ function makeFakePool(behaviour) {
       async getConnection() {
         return {
           async execute(sql) { return behaviour(sql, state); },
-          async close(opts) { state.closed.push(opts || null); },
+          async close(...args) { fecharComoOracledb(state, args); },
         };
       },
       async close() {},
@@ -107,7 +113,7 @@ test('conexão que não responde ao ping é descartada e outra é usada', async 
         return {
           async ping() { if (n === 2) throw Object.assign(new Error('DPI-1067: call timeout of 3000 ms exceeded'), { code: 'DPI-1067' }); },
           async execute() { return { rows: [{ OK: n }] }; },
-          async close(opts) { state.closed.push(opts || null); },
+          async close(...args) { fecharComoOracledb(state, args); },
         };
       },
       async close() {},
