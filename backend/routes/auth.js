@@ -100,7 +100,8 @@ router.post('/login', async (req, res, next) => {
  * POST /auth/refresh
  * Trocar refresh token válido por novo token de acesso
  */
-router.post('/refresh', requireApiKey, async (req, res, next) => {
+// O refresh token já é o segredo: não depende da API key
+router.post('/refresh', async (req, res, next) => {
   try {
     const { refreshToken } = req.body;
 
@@ -139,14 +140,10 @@ router.post('/logout', authenticateToken, async (req, res, next) => {
 
     const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
     const db = getAuthDb();
-    const result = await db.query(
+    await db.query(
       'UPDATE sessions SET revoked_at = CURRENT_TIMESTAMP WHERE token_hash = ?',
       [tokenHash]
     );
-
-    if (result.rowCount === 0) {
-      return next(new ApiError(404, 'Sessão não encontrada', 'SESSION_NOT_FOUND'));
-    }
 
     console.log(`✅ Logout realizado: ${req.user.username} (ID: ${req.user.id})`);
 

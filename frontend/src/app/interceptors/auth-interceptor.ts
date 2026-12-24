@@ -1,6 +1,6 @@
 /**
  * Interceptor HTTP para autenticação
- * Adiciona automaticamente o token JWT nas requisições
+ * Adiciona o token JWT e, se ele tiver vencido, renova e repete a requisição uma vez
  */
 
 import { HttpInterceptorFn, HttpErrorResponse } from '@angular/common/http';
@@ -8,64 +8,19 @@ import { inject } from '@angular/core';
 import { catchError, throwError, switchMap } from 'rxjs';
 import { AuthService } from '../services/auth';
 
+// Nestas, 401 não significa token vencido
+const SEM_RENOVACAO = /\/auth\/(login|refresh|logout|validate)|\/publico\//;
+
 export const authInterceptor: HttpInterceptorFn = (req, next) => {
   const authService = inject(AuthService);
-  
-  // Obter token do serviço de autenticação
-  const token = authService.getToken();
-  
-  // Clonar a requisição e adicionar o header Authorization se o token existir
-  let authReq = req;
-  
-  if (token) {
-    authReq = req.clone({
-      setHeaders: {
-        Authorization: `Bearer ${token}`
-      }
-    });
-  }
-  
-  // Processar a requisição e tratar erros de autenticação
-  let refreshAttempted = false;
+  const comToken = (token: string | null) =>
+    token ? req.clone({ setHeaders: { Authorization: `Bearer ${token}` } }) : req;
 
-  return next(authReq).pipe(
+  return next(comToken(authService.getToken())).pipe(
     catchError((error: HttpErrorResponse) => {
-      if (error.status === 401) {
-        if (req.url.includes('/auth/login')) {
-          return throwError(() => error);
-        }
-
-        if (!refreshAttempted && !req.url.includes('/auth/refresh')) {
-          refreshAttempted = true;
-          return authService.refreshToken().pipe(
-            switchMap(() => {
-              const newToken = authService.getToken();
-              const newReq = req.clone({
-                setHeaders: { Authorization: `Bearer ${newToken}` }
-              });
-              return next(newReq);
-            }),
-            catchError(refreshError => {
-              console.log('❌ Token inválido ou expirado - fazendo logout automático');
-              authService.logout().subscribe({
-                error: logoutError => {
-                  console.error('Erro no logout automático:', logoutError);
-                }
-              });
-              return throwError(() => refreshError);
-            })
-          );
-        }
-
-        console.log('❌ Token inválido ou expirado - fazendo logout automático');
-        authService.logout().subscribe({
-          error: logoutError => {
-            console.error('Erro no logout automático:', logoutError);
-          }
-        });
-      }
-
-      return throwError(() => error);
+      if (error.status !== 401 || SEM_RENOVACAO.test(req.url)) return throwError(() => error);
+      // Se a renovação for recusada, o próprio AuthService encerra a sessão
+      return authService.refreshToken().pipe(switchMap(({ token }) => next(comToken(token))));
     })
   );
 };

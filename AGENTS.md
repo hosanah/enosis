@@ -51,7 +51,8 @@
     - API pública em `/publico/automarcacao/:evento` (só ela precisa ser aberta para a internet). A gravação usa `getOracle().transaction()`: ocupa todas as cadeiras pedidas ou nenhuma.
     - Acesso externo: endereço da API em `frontend/public/automarcacao.json` (`apiUrl`; vazio usa o do build) e domínio da tela em `CORS_ORIGIN`.
     - Limites por IP a cada 15 min (opcionais): `AUTOMARCACAO_MAX_ERROS` (30) e `AUTOMARCACAO_MAX_IDENTIFICACOES` (150).
-  - Refresh/Register endpoints: set `API_KEY` if calling `/auth/refresh` or `/auth/register` from trusted clients
+  - Sessão: token de 24 h, renovado sozinho por até `SESSAO_DIAS` (7) dias sem uso.
+  - Refresh/Register endpoints: set `API_KEY` if calling `/auth/register` from trusted clients
 
 **How To Run (Docker)**
 - API: `docker build -f Dockerfile.api -t enosis-api .` (porta 4000, dados do SQLite em `/data`)
@@ -64,7 +65,7 @@
 - Entry: `backend/server.js`
   - Health: `GET /health`
   - Swagger UI: `GET /api-docs`
-  - Auth: `POST /auth/login`, `POST /auth/logout`, `POST /auth/refresh` (requires `x-api-key`), `POST /auth/validate`, `GET /auth/me`
+  - Auth: `POST /auth/login`, `POST /auth/logout`, `POST /auth/refresh`, `POST /auth/validate`, `GET /auth/me`
   - Protected routes (JWT in `Authorization: Bearer <token>`):
     - `/dashboard`, `/dashboard/stats`, `/dashboard/profile` (uses SQLite auth DB for user metadata)
     - `/users` CRUD (SQLite)
