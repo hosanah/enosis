@@ -114,24 +114,16 @@ async function consultarMesas(db, evento) {
 const emAndamento = new Set(); // evita duas marcações simultâneas da mesma reserva
 
 // Ocupa exatamente a quantidade pedida ou nenhuma cadeira
-async function marcar(db, evento, reserva, { idmarcacaomesa, quantidade }) {
+// Ocupa todas as cadeiras pedidas ou nenhuma. Usada pelo hóspede e pelos atendentes: a mesa
+// fica travada até o fim da transação, então duas marcações nela passam uma de cada vez.
+async function ocuparCadeiras(db, evento, { idmarcacaomesa, idreservasfront, quantidade, descricao }, validar) {
   const t = TABELAS[evento];
-  if (quantidade > reserva.totalHospedes) {
-    throw erro(422, `Sua reserva tem ${reserva.totalHospedes} hóspede(s). Para mais lugares, fale com o atendente.`, 'ACIMA_DOS_HOSPEDES');
-  }
-  const chave = `${evento}:${reserva.idreservasfront}`;
-  if (emAndamento.has(chave)) throw erro(409, 'Sua marcação já está sendo feita. Aguarde um instante.', 'EM_ANDAMENTO');
-  emAndamento.add(chave);
   try {
     return await db.transaction(async (query) => {
-      // Trava a mesa: duas pessoas escolhendo a mesma mesa passam uma de cada vez
       const { rows: mesas } = await query(
         `SELECT NUMMESA FROM ${t.mesa} WHERE IDMARCACAOMESA = ? FOR UPDATE WAIT 5`, [idmarcacaomesa]);
       if (!mesas.length) throw erro(404, 'Mesa não encontrada.', 'MESA_NAO_ENCONTRADA');
-
-      if ((await buscarMarcacoes(query, evento, reserva.idreservasfront)).length) {
-        throw erro(409, 'Sua reserva já tem mesa marcada. Para trocar, fale com o atendente.', 'JA_MARCADA');
-      }
+      if (validar) await validar(query);
 
       const { rows: livres } = await query(
         `SELECT IDMARCACAOITEM FROM ${t.item} WHERE IDMARCACAOMESA = ? AND ${CADEIRA_LIVRE} ORDER BY IDMARCACAOITEM`, [idmarcacaomesa]);
@@ -142,17 +134,35 @@ async function marcar(db, evento, reserva, { idmarcacaomesa, quantidade }) {
       const { rowCount } = await query(
         `UPDATE ${t.item} SET IDRESERVASFRONT = ?, STATUS = 1, DESCRICAO = ?
           WHERE IDMARCACAOITEM IN (${ids.map(() => '?').join(', ')}) AND ${CADEIRA_LIVRE}`,
-        [reserva.idreservasfront, DESCRICAO, ...ids]);
-      // Um atendente pode ter ocupado parte das cadeiras nesse intervalo: desfaz tudo
+        [idreservasfront, descricao, ...ids]);
+      // Outro sistema pode ter ocupado parte das cadeiras sem travar a mesa: desfaz tudo
       if (rowCount !== quantidade) throw semLugar();
       return { nummesa: campo(mesas[0], 'NUMMESA'), quantidade };
     }, { callTimeout: CALL_TIMEOUT_MS });
   } catch (e) {
     if (/ORA-30006|ORA-00054/.test(e.message)) throw erro(409, 'Outra pessoa está marcando nesta mesa. Tente de novo em instantes.', 'MESA_EM_USO');
     throw e;
+  }
+}
+
+async function marcar(db, evento, reserva, { idmarcacaomesa, quantidade }) {
+  if (quantidade > reserva.totalHospedes) {
+    throw erro(422, `Sua reserva tem ${reserva.totalHospedes} hóspede(s). Para mais lugares, fale com o atendente.`, 'ACIMA_DOS_HOSPEDES');
+  }
+  const chave = `${evento}:${reserva.idreservasfront}`;
+  if (emAndamento.has(chave)) throw erro(409, 'Sua marcação já está sendo feita. Aguarde um instante.', 'EM_ANDAMENTO');
+  emAndamento.add(chave);
+  try {
+    return await ocuparCadeiras(db, evento,
+      { idmarcacaomesa, idreservasfront: reserva.idreservasfront, quantidade, descricao: DESCRICAO },
+      async (query) => {
+        if ((await buscarMarcacoes(query, evento, reserva.idreservasfront)).length) {
+          throw erro(409, 'Sua reserva já tem mesa marcada. Para trocar, fale com o atendente.', 'JA_MARCADA');
+        }
+      });
   } finally {
     emAndamento.delete(chave);
   }
 }
 
-module.exports = { identificar, buscarReservaPorId, buscarMarcacoes, consultarMesas, marcar };
+module.exports = { identificar, buscarReservaPorId, buscarMarcacoes, consultarMesas, marcar, ocuparCadeiras };

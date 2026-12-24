@@ -40,6 +40,7 @@ oracledb.createPool = async () => ({
           return { rows: n ? [{ NUMMESA: '166', QUANTIDADE: n }] : [] };
         }
         if (/AS LIVRES/.test(sql)) return { rows: [{ IDMARCACAOMESA: 10, NUMMESA: '166', TOTAL: 8, LIVRES: cadeiras.filter((c) => !c.reserva).length }] };
+        if (/AS DISPONIVEIS/.test(sql)) return { rows: [{ DISPONIVEIS: cadeiras.filter((c) => !c.reserva).length }] };
         return { rows: cadeiras.filter((c) => !c.reserva) };
       },
       async commit() { pendentes.forEach(([c, r]) => { c.reserva = r; }); pendentes = []; },
@@ -62,6 +63,7 @@ test('automarcação', async (t) => {
   const app = express();
   app.use(express.json());
   app.use('/automarcacao', require('../routes/automarcacao'));
+  app.use('/natal', require('../routes/natal.routes'));
   app.use('/publico/automarcacao', require('../routes/automarcacao-publico'));
   const server = app.listen(0);
   t.after(async () => { server.close(); await closeOracle(); });
@@ -108,6 +110,20 @@ test('automarcação', async (t) => {
     assert.equal((await marcar(await entrar('48213'))).code, 'SEM_LUGAR');
     roubarAntesDoUpdate = 0;
     assert.equal(cadeiras.filter((c) => c.reserva === 1).length, 0);
+    novaMesa();
+  });
+
+  await t.test('atendente também grava todas as cadeiras ou nenhuma', async () => {
+    const pedido = { idreservasfront: 7, idmarcacaomesa: 10, quantidade: 7 };
+    roubarAntesDoUpdate = 2;
+    const disputada = await chamar('/natal/marcacoes', pedido);
+    roubarAntesDoUpdate = 0;
+    assert.equal(disputada.status, 409);
+    assert.equal(cadeiras.filter((c) => c.reserva === 7).length, 0);
+    novaMesa();
+    const ok = await chamar('/natal/marcacoes', pedido);
+    assert.deepEqual([ok.status, ok.atualizados], [200, 7]);
+    assert.equal(cadeiras.filter((c) => c.reserva === 7).length, 7);
     novaMesa();
   });
 

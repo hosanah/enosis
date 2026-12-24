@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { getOracle } = require('../config/oracle');
+const { ocuparCadeiras } = require('../services/automarcacao');
 const { filtroStatusReserva } = require('../services/status-reserva');
 const { getAuthDb } = require('../config/authdb');
 
@@ -382,41 +383,17 @@ router.post('/marcacoes', async (req, res) => {
       });
     }
 
-    const idsSql = `
-      SELECT IDMARCACAOITEM
-        FROM CM.ENOMARCACAOITEMANO
-       WHERE IDMARCACAOMESA = ?
-         AND (IDRESERVASFRONT IS NULL OR IDRESERVASFRONT = 0)
-         AND (STATUS IS NULL OR STATUS <> 1)
-       ORDER BY IDMARCACAOITEM
-       FETCH NEXT ? ROWS ONLY
-    `;
-    const idsRes = await db.query(idsSql, [idmarcacaomesa, quantidade]);
-    const itens = (idsRes.rows || [])
-      .map((r) => r.IDMARCACAOITEM || r.idmarcacaoitem)
-      .filter(Boolean);
+    await ocuparCadeiras(db, 'anonovo', {
+      idmarcacaomesa,
+      idreservasfront,
+      quantidade: Number(quantidade),
+      descricao: observacao || null
+    });
 
-    let atualizados = 0;
-    for (const itemId of itens) {
-      const updSql = `
-        UPDATE CM.ENOMARCACAOITEMANO
-           SET IDRESERVASFRONT = ?,
-               STATUS = 1,
-               DESCRICAO = ?
-         WHERE IDMARCACAOITEM = ?
-           AND (IDRESERVASFRONT IS NULL OR IDRESERVASFRONT = 0)
-           AND (STATUS IS NULL OR STATUS <> 1)
-      `;
-      const resp = await db.query(updSql, [
-        idreservasfront,
-        observacao || null,
-        itemId
-      ]);
-      atualizados += resp.rowCount || 0;
-    }
-
-    return res.json({ ok: true, atualizados, solicitados: quantidade });
+    return res.json({ ok: true, atualizados: Number(quantidade), solicitados: quantidade });
   } catch (err) {
+    // Mesa disputada: nada foi gravado e o atendente escolhe outra
+    if (err.status) return res.status(err.status).json({ error: err.message, code: err.code });
     console.error('Erro ao salvar marcação:', err);
     res.status(500).json({ error: 'Falha ao salvar marcação.' });
   }
