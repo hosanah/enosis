@@ -542,6 +542,7 @@ export class ReservaAnoNovoComponent implements OnInit {
         this.isLoadingMarcacoesReserva = false;
       },
       error: (err) => {
+        if (err?.status === 409) this.carregarMesas(); // mesa disputada: mostra os lugares atuais
         const msg = err?.error?.error || 'Falha ao salvar marcacao.';
         this.messageService.add({
           severity: 'error',

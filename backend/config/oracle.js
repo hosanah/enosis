@@ -301,7 +301,9 @@ async function release(conn, err) {
   if (!conn) return;
   try {
     // Conexão quebrada é descartada em vez de voltar ao pool
-    await conn.close(isDeadConnectionError(err) ? { drop: true } : undefined);
+    // close(undefined) é recusado pelo node-oracledb (NJS-005) e a conexão nunca voltava ao pool
+    if (isDeadConnectionError(err)) await conn.close({ drop: true });
+    else await conn.close();
   } catch (closeErr) {
     // Ignorar: a conexão já estava inutilizada
   }
