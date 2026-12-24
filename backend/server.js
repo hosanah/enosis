@@ -57,7 +57,8 @@ app.use(helmet());
 // Rate limiting - limita requisições por IP
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutos
-  max: 100, // máximo 100 requisições por IP por janela de tempo
+  // Por IP. Fora da rede local o hotel inteiro sai por um IP só: a imagem Docker usa um valor maior
+  max: Number(process.env.RATE_LIMIT_MAX) || 100,
   message: {
     error: 'Muitas requisições deste IP, tente novamente em 15 minutos.'
   },

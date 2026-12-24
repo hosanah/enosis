@@ -6,7 +6,7 @@
 - Auth storage: SQLite (file `backend/database/auth.db`).
 - Domain data: Oracle DB via `oracledb` driver (optional for dev; see “Oracle Setup”).
 - Frontend: Angular 20 (standalone components) + PrimeNG 20 + custom SCSS.
-- Docker: Separate images for frontend (`Dockerfile`) and backend (`Dockerfileapi`).
+- Docker: Separate images for frontend (`Dockerfile.web`) and backend (`Dockerfile.api`).
 
 **Project Layout**
 - `backend/` — Express API
@@ -54,13 +54,11 @@
   - Refresh/Register endpoints: set `API_KEY` if calling `/auth/refresh` or `/auth/register` from trusted clients
 
 **How To Run (Docker)**
-- Frontend image (serves Angular build via Nginx):
-  - Build: `docker build -f Dockerfile -t app-frontend .`
-  - Run: `docker run -p 8080:80 app-frontend`
-- Backend image:
-  - Build: `docker build -f Dockerfileapi -t app-backend .`
-  - Run: `docker run -e JWT_SECRET=... -e CORS_ORIGIN=http://localhost:4200 -p 3001:3001 app-backend`
-  - Note: Container defaults to `PORT=3001`. Provide Oracle env vars if needed.
+- API: `docker build -f Dockerfile.api -t enosis-api .` (porta 4000, dados do SQLite em `/data`)
+- Web: `docker build -f Dockerfile.web -t enosis-web .` (porta 80; o nginx repassa `/api` para `API_URL`)
+- Passo a passo do Easypanel: `docs/easypanel.md`
+- `EXPOSTO_INTERNET=1` (padrão na imagem da API): exige `ADMIN_PASSWORD` se o admin ainda tiver a senha padrão, e exige login em `/auth/register` e `/auth/reset-password`, porque a API key é pública (vai no JavaScript da tela).
+- `RATE_LIMIT_MAX`: requisições por IP a cada 15 min (100; na imagem, 3000).
 
 **Backend Details**
 - Entry: `backend/server.js`

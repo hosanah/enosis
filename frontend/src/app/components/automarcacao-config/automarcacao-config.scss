@@ -10,3 +10,4 @@ input:not([type='checkbox']), textarea { width: 100%; padding: .65rem .8rem; bor
 .tabela { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: .6rem; border-bottom: 1px solid var(--surface-border); text-align: left; }
+.qr { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem; margin-top: 1.5rem; img { width: 200px; border: 1px solid var(--surface-border); border-radius: 8px; } div { flex: 1 1 260px; } h2 { margin-top: 0; } a { gap: .5rem; text-decoration: none; } }

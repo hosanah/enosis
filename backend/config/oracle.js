@@ -206,7 +206,8 @@ async function initOracle() {
         try {
           oracledb.initOracleClient({ libDir: process.env.ORACLE_CLIENT_LIB_DIR });
         } catch (e) {
-          // Ignorar se já inicializado ou não disponível; thin mode funcionará
+          // Segue em modo thin, que pode ser recusado pelo banco (NJS-116)
+          console.warn('⚠ Oracle Instant Client não carregou:', e.message);
         }
       }
       pool = await createPoolAndTest();

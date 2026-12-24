@@ -1,0 +1,11 @@
+.git
+**/node_modules
+**/dist
+**/.angular
+**/.env
+**/.env.*
+# Banco local com usuários e senhas: nunca vai na imagem
+**/*.db
+**/*.bak
+backend/tests
+docs

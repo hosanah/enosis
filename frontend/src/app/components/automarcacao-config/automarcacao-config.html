@@ -15,6 +15,17 @@
       <a [href]="selecionado.rota" target="_blank" rel="noopener">{{ link }}</a>
     </div>
 
+    @if (qr) {
+      <div class="qr">
+        <img [src]="qr" [alt]="'QR Code para marcar a mesa do ' + selecionado.nome" />
+        <div>
+          <h2>QR Code do hóspede</h2>
+          <p>Abre o link acima. Baixe com esta tela aberta pelo endereço público do sistema: o código leva o endereço que está no navegador.</p>
+          <a class="p-button p-component" [href]="qr" [download]="'qrcode' + selecionado.rota.replace('/', '-') + '.png'"><i class="pi pi-download"></i> Baixar para imprimir</a>
+        </div>
+      </div>
+    }
+
     <div class="campos">
       <label>Data do evento
         <input type="date" [(ngModel)]="c.dataEvento" />

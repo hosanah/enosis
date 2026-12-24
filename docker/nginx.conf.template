@@ -1,0 +1,48 @@
+# Processado na subida pelo nginx (envsubst): API_URL e NGINX_LOCAL_RESOLVERS vêm do ambiente.
+
+# A API limita tentativas por IP e confia só no último endereço de X-Forwarded-For.
+# Repassa o que o proxy do Easypanel informou, sem acrescentar o IP do próprio proxy.
+map $http_x_forwarded_for $ip_cliente {
+    ''      $remote_addr;
+    default $http_x_forwarded_for;
+}
+
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+    index index.html;
+    server_tokens off;
+    client_max_body_size 10m;
+
+    gzip on;
+    gzip_types text/css application/javascript application/json image/svg+xml;
+
+    # Resolve o endereço da API a cada 10 s: a web sobe sem a API e acompanha as republicações
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s;
+
+    # Diagnóstico e documentação da API não ficam na internet
+    location ~ ^/api/(api-docs|health/oracle) { return 404; }
+
+    location /api/ {
+        set $api ${API_URL};
+        rewrite ^/api/(.*)$ /$1 break;
+        proxy_pass $api;
+        proxy_http_version 1.1;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $ip_cliente;
+        # Tela e API estão no mesmo domínio: não depende do CORS_ORIGIN
+        proxy_set_header Origin "";
+        proxy_read_timeout 130s;
+    }
+
+    # Arquivos com hash no nome nunca mudam; o resto é conferido a cada acesso
+    location ~ "-[A-Z0-9]{8}\.(js|css)$" {
+        add_header Cache-Control "public, max-age=31536000, immutable";
+        try_files $uri =404;
+    }
+
+    location / {
+        add_header Cache-Control "no-cache";
+        try_files $uri $uri/ /index.html;
+    }
+}
