@@ -4,11 +4,10 @@
  */
 
 import { Injectable } from '@angular/core';
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { environment } from '../../environments/environment';
-import { BehaviorSubject, Observable, tap, catchError, throwError, Subscription } from 'rxjs';
+import { BehaviorSubject, Observable, tap, catchError, finalize, shareReplay, throwError } from 'rxjs';
 import { Router } from '@angular/router';
-import { IdleService } from './idle.service';
 
 export interface User {
   id: number;
@@ -25,6 +24,7 @@ export interface LoginRequest {
 export interface LoginResponse {
   message: string;
   token: string;
+  refreshToken: string;
   user: User;
   expiresIn: string;
 }
@@ -42,9 +42,10 @@ export class AuthService {
   private readonly API_URL = environment.apiUrl;
   private readonly API_KEY = environment.apiKey;
   private readonly TOKEN_KEY = 'auth_token';
+  private readonly REFRESH_KEY = 'auth_refresh';
   private readonly USER_KEY = 'auth_user';
   private refreshTokenTimeout: any;
-  private idleSubscription?: Subscription;
+  private renovacao$: Observable<{ token: string }> | null = null;
 
   // Estado de autenticação reativo
   private authStateSubject = new BehaviorSubject<AuthState>({
@@ -57,13 +58,8 @@ export class AuthService {
 
   constructor(
     private http: HttpClient,
-    private router: Router,
-    private idleService: IdleService
+    private router: Router
   ) {
-    this.idleSubscription = this.idleService.timeout$.subscribe(() => {
-      console.log('⌛ Usuário inativo - realizando logout automático');
-      this.logout().subscribe();
-    });
     this.checkStoredAuth();
   }
 
@@ -79,7 +75,6 @@ export class AuthService {
         const user = JSON.parse(userStr);
         this.updateAuthState(true, user, token);
         this.startRefreshTokenTimer(token);
-        this.startInactivityTimer(token);
       } catch (error) {
         console.error('Erro ao parsear dados do usuário:', error);
         this.clearStoredAuth();
@@ -107,12 +102,12 @@ export class AuthService {
         tap(response => {
           // Salvar token e dados do usuário
           localStorage.setItem(this.TOKEN_KEY, response.token);
+          localStorage.setItem(this.REFRESH_KEY, response.refreshToken);
           localStorage.setItem(this.USER_KEY, JSON.stringify(response.user));
 
           // Atualizar estado
           this.updateAuthState(true, response.user, response.token);
           this.startRefreshTokenTimer(response.token);
-          this.startInactivityTimer(response.token);
 
           console.log('✅ Login realizado com sucesso:', response.user.username);
         }),
@@ -137,7 +132,7 @@ export class AuthService {
       });
     }
 
-    return this.http.post(`${this.API_URL}/auth/logout`, {})
+    return this.http.post(`${this.API_URL}/auth/logout`, { refreshToken: localStorage.getItem(this.REFRESH_KEY) })
       .pipe(
         tap(() => {
           console.log('✅ Logout realizado no servidor');
@@ -159,12 +154,11 @@ export class AuthService {
   /**
    * Realizar logout local
    */
-  private performLogout(): void {
+  private performLogout(returnUrl?: string): void {
     this.clearStoredAuth();
     this.updateAuthState(false, null, null);
     this.stopRefreshTokenTimer();
-    this.idleService.stop();
-    this.router.navigate(['/login']);
+    this.router.navigate(['/login'], { queryParams: returnUrl ? { returnUrl } : {} });
     console.log('✅ Logout local realizado');
   }
 
@@ -173,6 +167,7 @@ export class AuthService {
    */
   private clearStoredAuth(): void {
     localStorage.removeItem(this.TOKEN_KEY);
+    localStorage.removeItem(this.REFRESH_KEY);
     localStorage.removeItem(this.USER_KEY);
   }
 
@@ -187,32 +182,12 @@ export class AuthService {
       const timeout = exp - Date.now() - 60 * 1000; // 1 minuto antes do vencimento
       if (timeout > 0) {
         this.refreshTokenTimeout = setTimeout(() => {
-          this.refreshToken().subscribe({
-            error: err => {
-              console.error('❌ Erro ao atualizar token automaticamente:', err);
-              this.performLogout();
-            }
-          });
+          // Se falhar por rede, a próxima requisição tenta de novo
+          this.refreshToken().subscribe({ error: () => {} });
         }, timeout);
       }
     } catch (error) {
       console.error('Erro ao configurar timer de refresh:', error);
-    }
-  }
-
-  /**
-   * Iniciar monitoramento de inatividade do usuário
-   */
-  private startInactivityTimer(token: string): void {
-    try {
-      const payload = JSON.parse(atob(token.split('.')[1]));
-      const sessionDuration = (payload.exp - payload.iat) * 1000;
-      const idleTimeout = (sessionDuration * 2) / 3;
-      if (idleTimeout > 0) {
-        this.idleService.start(idleTimeout);
-      }
-    } catch (error) {
-      console.error('Erro ao configurar timer de inatividade:', error);
     }
   }
 
@@ -227,30 +202,33 @@ export class AuthService {
   }
 
   /**
-   * Atualizar token
+   * Renovar o token de acesso. Várias telas pedindo ao mesmo tempo usam a mesma renovação.
+   * Só encerra a sessão quando o servidor recusa o refresh token, nunca por falha de rede.
    */
-  refreshToken(): Observable<any> {
-    return this.http.post<{ token: string }>(`${this.API_URL}/auth/refresh`, {}, {
-      headers: { 'x-api-key': this.API_KEY }
-    })
+  refreshToken(): Observable<{ token: string }> {
+    if (this.renovacao$) return this.renovacao$;
+    const refreshToken = localStorage.getItem(this.REFRESH_KEY);
+    if (!refreshToken) {
+      this.performLogout(this.router.url);
+      return throwError(() => new Error('Sessão expirada'));
+    }
+
+    this.renovacao$ = this.http.post<{ token: string }>(`${this.API_URL}/auth/refresh`, { refreshToken })
       .pipe(
         tap(res => {
           localStorage.setItem(this.TOKEN_KEY, res.token);
-          const userStr = localStorage.getItem(this.USER_KEY);
-          const user = userStr ? JSON.parse(userStr) : this.authStateSubject.value.user;
-          if (user) {
-            localStorage.setItem(this.USER_KEY, JSON.stringify(user));
-          }
-          this.updateAuthState(true, user, res.token);
+          this.updateAuthState(true, this.authStateSubject.value.user, res.token);
           this.startRefreshTokenTimer(res.token);
-          this.startInactivityTimer(res.token);
-          console.log('🔄 Token atualizado');
         }),
-        catchError(error => {
+        catchError((error: HttpErrorResponse) => {
           console.error('❌ Erro ao atualizar token:', error);
+          if (error.status === 400 || error.status === 401) this.performLogout(this.router.url);
           return throwError(() => error);
-        })
+        }),
+        finalize(() => (this.renovacao$ = null)),
+        shareReplay(1)
       );
+    return this.renovacao$;
   }
 
   /**

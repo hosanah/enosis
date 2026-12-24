@@ -145,18 +145,20 @@ function generateToken(userId, username) {
   return jwt.sign(payload, process.env.JWT_SECRET, options);
 }
 
+// Dias sem uso até a sessão expirar; cada renovação recomeça a contagem
+const validadeSessao = () => Date.now() + (Number(process.env.SESSAO_DIAS) || 7) * 24 * 60 * 60 * 1000;
+
 /**
  * Gerar refresh token e salvar sessão no banco
  */
 async function generateRefreshToken(userId) {
   const token = crypto.randomBytes(64).toString('hex');
   const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
-  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000); // 7 dias
 
   const db = getAuthDb();
   await db.query(
     'INSERT INTO sessions (user_id, token_hash, expires_at) VALUES (?, ?, ?)',
-    [userId, tokenHash, expiresAt]
+    [userId, tokenHash, validadeSessao()]
   );
 
   return token;
@@ -174,14 +176,17 @@ async function verifyRefreshToken(token) {
        FROM sessions s
        JOIN users u ON s.user_id = u.id
        WHERE s.token_hash = ?
-         AND s.expires_at > CURRENT_TIMESTAMP
-         AND s.revoked_at IS NULL`,
-      [tokenHash]
+         AND s.expires_at > ?
+         AND s.revoked_at IS NULL
+         AND u.is_active = 1`,
+      [tokenHash, Date.now()] // expires_at é gravado em milissegundos
     );
 
     if (result.rows.length === 0) {
       return null;
     }
+
+    await db.query('UPDATE sessions SET expires_at = ? WHERE token_hash = ?', [validadeSessao(), tokenHash]);
 
     return {
       userId: result.rows[0].user_id,

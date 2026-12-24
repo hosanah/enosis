@@ -37,6 +37,9 @@ function readableSendError(error) {
   return message.replace(/\s+/g, ' ').slice(0, 500);
 }
 
+// 401/403 da Evolution não é sessão expirada: repassar deslogava o atendente
+const statusExterno = (error) => ([401, 403].includes(error.status) ? 502 : error.status || 502);
+
 router.get('/logs', async (req, res) => {
   try {
     const result = await listWhatsAppSendLogs(getAuthDb(), req.query.page, req.query.limit);
@@ -56,17 +59,17 @@ router.get('/config', async (req, res) => {
 
 router.post('/instance', async (req, res) => {
   try { res.status(201).json({ data: await createManagedInstance(getAuthDb()) }); }
-  catch (error) { res.status(error.status || 502).json({ error: error.message || 'Falha ao criar instância WhatsApp.' }); }
+  catch (error) { res.status(statusExterno(error)).json({ error: error.message || 'Falha ao criar instância WhatsApp.' }); }
 });
 
 router.get('/instance/status', async (req, res) => {
   try { res.json({ data: await getManagedInstanceStatus(getAuthDb()) }); }
-  catch (error) { res.status(error.status || 502).json({ error: error.message || 'Falha ao consultar estado da instância.' }); }
+  catch (error) { res.status(statusExterno(error)).json({ error: error.message || 'Falha ao consultar estado da instância.' }); }
 });
 
 router.delete('/instance', async (req, res) => {
   try { res.json(await deleteManagedInstance(getAuthDb())); }
-  catch (error) { res.status(error.status || 502).json({ error: error.message || 'Falha ao apagar instância WhatsApp.' }); }
+  catch (error) { res.status(statusExterno(error)).json({ error: error.message || 'Falha ao apagar instância WhatsApp.' }); }
 });
 
 router.put('/config', async (req, res) => {
@@ -137,7 +140,7 @@ router.post('/send', async (req, res) => {
       try { await updateWhatsAppSendLog(db, sendLogId, 'error', detail); }
       catch (logError) { console.error('Falha ao atualizar log de envio WhatsApp:', logError.message); }
     }
-    res.status(error.status || 502).json({ error: detail, message: `Não foi possível enviar a mensagem: ${detail}` });
+    res.status(statusExterno(error)).json({ error: detail, message: `Não foi possível enviar a mensagem: ${detail}` });
   }
 });
 
