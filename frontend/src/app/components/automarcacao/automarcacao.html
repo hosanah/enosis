@@ -196,7 +196,9 @@
                 <div><dt>Hóspede</dt><dd>{{ sessao()!.reserva.nome }}</dd></div>
               </dl>
             </div>
+            <button type="button" class="principal baixar" (click)="baixarVoucher(v)">Baixar voucher</button>
           }
+          @if (erro()) { <div class="erro" role="alert">{{ erro() }}</div> }
           <p>Para ver de novo, entre com a mesma reserva.</p>
           <button type="button" class="secundario" (click)="reiniciar()">Sair</button>
         </section>

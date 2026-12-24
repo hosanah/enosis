@@ -8,6 +8,7 @@ import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
 import { HttpBackend, HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { AutomarcacaoService, Identificacao, MarcacaoFeita, MesaLugares, SituacaoAutomarcacao } from '../../services/automarcacao.service';
+import { imagemVoucher, salvarImagem } from './voucher-imagem';
 import { AreaMapa, LayoutMapa, MesaPosicionada, Quadro, enquadrar, interpolar, limitar, montarAreas } from './mapa-areas';
 
 type Etapa = 'inicio' | 'identificacao' | 'diretrizes' | 'quantidade' | 'mapa' | 'revisao' | 'voucher';
@@ -189,6 +190,25 @@ export class AutomarcacaoComponent implements OnInit, OnDestroy {
 
   get podeVoltar(): boolean {
     return ['diretrizes', 'quantidade', 'mapa', 'revisao'].includes(this.etapa()) && !this.ocupado();
+  }
+
+  async baixarVoucher(v: MarcacaoFeita): Promise<void> {
+    const r = this.sessao()!.reserva;
+    const area = this.areaDaMesa(v.nummesa);
+    this.erro.set('');
+    try {
+      const imagem = await imagemVoucher(v.nummesa, [
+        ['Evento', `${this.nomeEvento}, ${this.dataEvento()}`],
+        ...(area ? [['Área', area] as [string, string]] : []),
+        ['Pessoas', String(v.quantidade)],
+        ['Reserva', String(r.numreserva)],
+        ['Apartamento', r.coduh || 'A definir'],
+        ['Hóspede', r.nome]
+      ]);
+      await salvarImagem(imagem, `voucher-mesa-${v.nummesa}.png`);
+    } catch {
+      this.erro.set('Não foi possível baixar. Tire um print desta tela.');
+    }
   }
 
   reiniciar(): void {

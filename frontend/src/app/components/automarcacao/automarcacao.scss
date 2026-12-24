@@ -125,5 +125,7 @@ dd { font-weight: 700; text-align: right; }
   .numero { font-size: 92px; font-weight: 800; line-height: .95; letter-spacing: -.04em; }
   dl { margin-top: 20px; border-top: 2px dashed #ffffff60; } dl div { padding: 9px 0; border-color: #ffffff30; &:last-child { border: 0; } } dt { color: #cfe6e8; } }
 
+.baixar { margin-bottom: 20px; }
+
 @keyframes subir { from { transform: translateY(100%); } }
 @media (prefers-reduced-motion: reduce) { .painel { animation: none; } }
