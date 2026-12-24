@@ -48,6 +48,7 @@ export class AutomarcacaoComponent implements OnInit, OnDestroy {
   readonly erro = signal('');
   readonly ocupado = signal(false);
   readonly ajudaAberta = signal(false);
+  readonly videoAberto = signal(false);
 
   // Identificação
   modo: 'reserva' | 'apartamento' = 'reserva';

@@ -111,6 +111,9 @@ svg text { font-family: 'Figtree', sans-serif; font-weight: 750; text-anchor: mi
   &.sobre { z-index: 3; }
   h2 { font-size: 26px; font-weight: 800; line-height: 1.1; } p { margin: 4px 0 14px; color: var(--suave); } }
 .sombra { position: absolute; z-index: 2; inset: 0; background: #06262ecc; }
+.ver-video { margin-top: 8px; &::before { content: '▶\FE0E'; margin-right: 8px; } }
+.video { position: absolute; z-index: 3; inset: 0; display: flex; flex-direction: column; gap: 12px; padding: 12px; background: #06262e;
+  video { flex: 1; width: 100%; min-height: 0; border-radius: 14px; } .principal { flex: none; } }
 .assentos { display: flex; flex-wrap: wrap; gap: 7px; margin-bottom: 16px; i { width: 28px; height: 28px; border-radius: 9px 9px 5px 5px; } }
 .mensagem { margin-bottom: 16px; padding: 13px 15px; border-radius: 14px; background: #e3f6dc; color: #1d3a16; }
 

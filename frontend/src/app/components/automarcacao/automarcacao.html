@@ -57,6 +57,7 @@
           }
           @if (erro()) { <div class="erro" role="alert">{{ erro() }}</div> }
           <button class="principal" [disabled]="ocupado()">{{ ocupado() ? 'Procurando…' : 'Continuar' }}</button>
+          <button type="button" class="secundario ver-video" (click)="videoAberto.set(true)">Ver como marcar, em vídeo</button>
         </form>
       }
 
@@ -215,6 +216,13 @@
         <p>{{ m.livres ? (m.livres === 1 ? 'Só resta 1 lugar' : 'Só restam ' + m.livres + ' lugares') + '. Seu grupo tem ' + quantidade() + '.' : 'Todos os lugares já estão ocupados.' }}</p>
         <button type="button" class="secundario" (click)="numeroTocado.set(null)">Escolher outra</button>
       }
+    </section>
+  }
+
+  @if (videoAberto()) {
+    <section class="video" role="dialog" aria-label="Vídeo: como marcar a sua mesa">
+      <video [src]="'ajuda/como-marcar-' + evento + '.mp4'" autoplay controls playsinline [muted]="true" (ended)="videoAberto.set(false)"></video>
+      <button type="button" class="principal" (click)="videoAberto.set(false)">Marcar minha mesa</button>
     </section>
   }
 
