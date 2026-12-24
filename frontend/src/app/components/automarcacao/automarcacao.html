@@ -1,0 +1,241 @@
+<div class="app">
+  <header>
+    @if (podeVoltar) {
+      <button type="button" class="voltar" (click)="voltar()" aria-label="Voltar">‹</button>
+    }
+    <div class="titulo">
+      <b>{{ area() && etapa() === 'mapa' ? area()!.nome : 'Mesa do ' + nomeEvento }}</b>
+      <span>
+        @if (etapa() === 'mapa') {
+          {{ area() ? 'Escolha a mesa' : 'Escolha a área' }} · {{ quantidade() }} {{ quantidade() === 1 ? 'pessoa' : 'pessoas' }}
+        } @else { {{ dataEvento() }} }
+      </span>
+    </div>
+    @if (linkAjuda()) {
+      <button type="button" class="ajuda" (click)="ajudaAberta.set(true)">Falar com<br />o atendente</button>
+    }
+  </header>
+
+  <main #conteudo>
+    @switch (etapa()) {
+      @case ('inicio') {
+        <section class="miolo">
+          @if (info(); as i) {
+            <h1>{{ i.situacao === 'encerrada' ? 'O prazo para marcar terminou' : 'Marcação ainda não disponível' }}</h1>
+            <p>{{ linkAjuda() ? 'O atendente pode ajudar com a sua mesa.' : 'Procure a recepção do hotel para marcar a sua mesa.' }}</p>
+            @if (linkAjuda()) { <button type="button" class="principal" (click)="ajudaAberta.set(true)">Falar com o atendente</button> }
+          } @else if (erro()) {
+            <h1>Não foi possível abrir</h1>
+            <p role="alert">{{ erro() }}</p>
+            <button type="button" class="principal" (click)="carregarSituacao()">Tentar de novo</button>
+          } @else {
+            <p>Carregando…</p>
+          }
+        </section>
+      }
+
+      @case ('identificacao') {
+        <form class="miolo" (ngSubmit)="identificar()">
+          <h1>Escolha sua mesa para o {{ nomeEvento }}</h1>
+          <p>Primeiro, encontre a sua reserva.</p>
+          <div class="abas">
+            <button type="button" [class.ativa]="modo === 'reserva'" [attr.aria-pressed]="modo === 'reserva'" (click)="trocarModo('reserva')">Nº da reserva</button>
+            <button type="button" [class.ativa]="modo === 'apartamento'" [attr.aria-pressed]="modo === 'apartamento'" (click)="trocarModo('apartamento')">Apartamento</button>
+          </div>
+          @if (modo === 'reserva') {
+            <label>Número da reserva
+              <input name="numreserva" [(ngModel)]="numreserva" inputmode="numeric" autocomplete="off" maxlength="20" />
+            </label>
+          } @else {
+            <label>Apartamento
+              <input name="apartamento" [(ngModel)]="apartamento" autocomplete="off" autocapitalize="characters" maxlength="20" />
+            </label>
+            <div class="duas">
+              <label>Check-in <input type="date" name="checkin" [(ngModel)]="checkin" /></label>
+              <label>Check-out <input type="date" name="checkout" [(ngModel)]="checkout" /></label>
+            </div>
+          }
+          @if (erro()) { <div class="erro" role="alert">{{ erro() }}</div> }
+          <button class="principal" [disabled]="ocupado()">{{ ocupado() ? 'Procurando…' : 'Continuar' }}</button>
+          <button type="button" class="secundario ver-video" (click)="videoAberto.set(true)">Ver como marcar, em vídeo</button>
+        </form>
+      }
+
+      @case ('diretrizes') {
+        <section class="miolo">
+          <h1>Antes de escolher sua mesa</h1>
+          @for (d of info()!.diretrizes; track $index) {
+            <article class="diretriz">
+              <h2>{{ d.titulo }}</h2>
+              <p>{{ d.texto }}</p>
+            </article>
+          }
+          <label class="aceite">
+            <input type="checkbox" [checked]="aceite()" (change)="aceite.set($any($event.target).checked)" />
+            Li e concordo com as diretrizes
+          </label>
+          <button type="button" class="principal" [disabled]="!aceite()" (click)="ir('quantidade')">Continuar</button>
+        </section>
+      }
+
+      @case ('quantidade') {
+        @if (sessao(); as s) {
+          <section class="miolo">
+            <h1>Olá, {{ s.reserva.nome }}!</h1>
+            <p>Sua reserva tem {{ s.reserva.totalHospedes }} {{ s.reserva.totalHospedes === 1 ? 'hóspede' : 'hóspedes' }}. Quantas pessoas vão à festa?</p>
+            <div class="quantidade">
+              <button type="button" (click)="mudarQuantidade(-1)" [disabled]="quantidade() <= 1" aria-label="Menos uma pessoa">−</button>
+              <strong aria-live="polite">{{ quantidade() }}</strong>
+              <button type="button" (click)="mudarQuantidade(1)" [disabled]="quantidade() >= s.reserva.totalHospedes" aria-label="Mais uma pessoa">+</button>
+            </div>
+            <button type="button" class="principal" (click)="abrirMapa()">Ver o mapa</button>
+          </section>
+        }
+      }
+
+      @case ('mapa') {
+        @if (grupoNaoCabe() && !area()) {
+          <section class="nao-cabe">
+            <b>Nenhuma mesa tem {{ quantidade() }} {{ quantidade() === 1 ? 'lugar livre' : 'lugares livres juntos' }}</b>
+            <p>O atendente organiza os lugares para o seu grupo.</p>
+            <button type="button" class="principal" (click)="ajudaAberta.set(true)">Falar com o atendente</button>
+          </section>
+        }
+        @if (aviso()) { <div class="aviso" role="alert">{{ aviso() }}</div> }
+        @if (layout(); as l) {
+          <div class="mapa" [style.height.px]="alturaMapa()">
+            <svg #svg [class.travado]="area()" [attr.viewBox]="viewBox()" role="group" aria-label="Mapa das mesas" (wheel)="onWheel($event)"
+              (pointerdown)="onPointerDown($event)" (pointermove)="onPointerMove($event)" (pointerup)="onPointerUp($event)" (pointercancel)="onPointerUp($event)">
+              @if (progresso() < 1) {
+                <image [attr.href]="'mapa/' + l.imagem" [attr.width]="l.largura" [attr.height]="l.altura" [attr.opacity]="1 - (progresso() - 0.45) * 2.2" />
+                <g [attr.opacity]="1 - progresso() * 2.2">
+                  @for (r of resumoAreas(); track r.area.nome) {
+                    <g class="zona" [class.cheia]="!r.disponiveis" (click)="abrirArea(r.area, r.disponiveis)">
+                      <rect [attr.x]="r.area.x" [attr.y]="r.area.y" [attr.width]="r.area.w" [attr.height]="r.area.h" rx="14" />
+                      <text [attr.x]="r.area.x + r.area.w / 2" [attr.y]="r.area.y + r.area.h / 2 - 14" [attr.font-size]="r.area.estreita ? 25 : 33">{{ r.area.estreita ? r.area.curto : r.area.nome }}</text>
+                      @if (lugares()) {
+                        <text class="n" [attr.x]="r.area.x + r.area.w / 2" [attr.y]="r.area.y + r.area.h / 2 + 19" [attr.font-size]="r.area.estreita ? 20 : 26">{{ r.disponiveis }}{{ r.area.estreita ? '' : r.disponiveis === 1 ? ' mesa' : ' mesas' }}</text>
+                      }
+                    </g>
+                  }
+                </g>
+              }
+              @if (area()) {
+                <g [attr.opacity]="(progresso() - 0.5) * 2">
+                  @for (m of mesasDaArea(); track m.numero) {
+                    <g class="mesa" [class.cabe]="m.cabe" [class.escolhida]="m.cabe && m.numero === numeroTocado()" [attr.data-mesa]="m.numero"
+                      role="button" [attr.tabindex]="m.cabe ? 0 : -1" [attr.aria-label]="'Mesa ' + m.numero + ', ' + m.livres + ' de ' + m.total + ' lugares livres'"
+                      (keydown.enter)="tocarMesa(m.numero)">
+                      <circle class="fundo" [attr.cx]="m.x" [attr.cy]="m.y" [attr.r]="m.raio" />
+                      @for (c of m.cadeiras; track $index) {
+                        <circle [attr.class]="'cadeira ' + c.estado" [attr.cx]="c.x" [attr.cy]="c.y" [attr.r]="m.raio * 0.2" />
+                      }
+                      <circle class="tampo" [attr.cx]="m.x" [attr.cy]="m.y" [attr.r]="m.raio * 0.54" />
+                      <text [attr.x]="m.x" [attr.y]="m.y" [attr.font-size]="m.raio * 0.5">{{ m.numero }}</text>
+                    </g>
+                  }
+                </g>
+              }
+            </svg>
+            @if (area() && progresso() === 1) {
+              <div class="zoom">
+                <button type="button" (click)="zoomBotao(1.7)" aria-label="Aproximar">+</button>
+                <button type="button" (click)="zoomBotao(1 / 1.7)" aria-label="Afastar">−</button>
+              </div>
+            }
+          </div>
+          @if (area()) {
+            <div class="legenda">
+              <span><i class="livre"></i>Lugar livre</span><span><i class="ocupada"></i>Ocupado</span>
+              <span><i class="grupo"></i>Seu grupo</span><span><i class="fora"></i>Sem espaço para {{ quantidade() }}</span>
+            </div>
+          } @else if (lugares()) {
+            @for (r of resumoAreas(); track r.area.nome) {
+              <button type="button" class="area" [disabled]="!r.disponiveis" (click)="abrirArea(r.area, r.disponiveis)">
+                <b>{{ r.area.nome }}</b><strong>{{ r.disponiveis || '—' }}</strong>
+                <small>Mesas {{ r.area.de }} a {{ r.area.ate }}</small>
+                <small>{{ r.disponiveis ? (r.disponiveis === 1 ? 'mesa disponível' : 'mesas disponíveis') : 'sem espaço para ' + quantidade() }}</small>
+              </button>
+            }
+          }
+        }
+        @if (!lugares() && !aviso()) { <p class="carregando">Carregando os lugares…</p> }
+      }
+
+      @case ('revisao') {
+        @if (mesaTocada(); as m) {
+          <section class="miolo">
+            <h1>Tudo certo?</h1>
+            <dl>
+              <div><dt>Mesa</dt><dd>{{ m.numero }}</dd></div>
+              <div><dt>Área</dt><dd>{{ area()!.nome }}</dd></div>
+              <div><dt>Pessoas</dt><dd>{{ quantidade() }}</dd></div>
+              <div><dt>Reserva</dt><dd>{{ sessao()!.reserva.numreserva }}</dd></div>
+              <div><dt>Apartamento</dt><dd>{{ sessao()!.reserva.coduh || 'A definir' }}</dd></div>
+            </dl>
+            @if (erro()) { <div class="erro" role="alert">{{ erro() }}</div> }
+            <button type="button" class="principal" [disabled]="ocupado()" (click)="confirmar()">{{ ocupado() ? 'Reservando os lugares…' : 'Confirmar marcação' }}</button>
+          </section>
+        }
+      }
+
+      @case ('voucher') {
+        <section class="miolo">
+          <h1>Sua mesa está garantida</h1>
+          <p>Mostre este voucher na entrada. Para trocar ou cancelar, fale com o atendente.</p>
+          @for (v of voucher(); track v.nummesa) {
+            <div class="voucher">
+              <span>Mesa</span>
+              <div class="numero">{{ v.nummesa }}</div>
+              <dl>
+                <div><dt>Evento</dt><dd>{{ nomeEvento }}, {{ dataEvento() }}</dd></div>
+                @if (areaDaMesa(v.nummesa)) { <div><dt>Área</dt><dd>{{ areaDaMesa(v.nummesa) }}</dd></div> }
+                <div><dt>Pessoas</dt><dd>{{ v.quantidade }}</dd></div>
+                <div><dt>Reserva</dt><dd>{{ sessao()!.reserva.numreserva }}</dd></div>
+                <div><dt>Apartamento</dt><dd>{{ sessao()!.reserva.coduh || 'A definir' }}</dd></div>
+                <div><dt>Hóspede</dt><dd>{{ sessao()!.reserva.nome }}</dd></div>
+              </dl>
+            </div>
+            <button type="button" class="principal baixar" (click)="baixarVoucher(v)">Baixar voucher</button>
+          }
+          @if (erro()) { <div class="erro" role="alert">{{ erro() }}</div> }
+          <p>Para ver de novo, entre com a mesma reserva.</p>
+          <button type="button" class="secundario" (click)="reiniciar()">Sair</button>
+        </section>
+      }
+    }
+  </main>
+
+  @if (etapa() === 'mapa' && mesaTocada(); as m) {
+    <section class="painel" aria-live="polite">
+      <h2>Mesa {{ m.numero }}</h2>
+      @if (m.cabe) {
+        <p>{{ m.livres === m.total ? 'Mesa de ' + m.total + ' lugares, toda livre.' : (m.total - m.livres) + ' de ' + m.total + ' lugares ocupados. Você divide a mesa com outra família.' }}</p>
+        <div class="assentos">@for (c of m.cadeiras; track $index) { <i [class]="c.estado"></i> }</div>
+        <button type="button" class="principal" (click)="escolherMesa()">Escolher esta mesa</button>
+        <button type="button" class="secundario" (click)="numeroTocado.set(null)">Ver outras</button>
+      } @else {
+        <p>{{ m.livres ? (m.livres === 1 ? 'Só resta 1 lugar' : 'Só restam ' + m.livres + ' lugares') + '. Seu grupo tem ' + quantidade() + '.' : 'Todos os lugares já estão ocupados.' }}</p>
+        <button type="button" class="secundario" (click)="numeroTocado.set(null)">Escolher outra</button>
+      }
+    </section>
+  }
+
+  @if (videoAberto()) {
+    <section class="video" role="dialog" aria-label="Vídeo: como marcar a sua mesa">
+      <video [src]="'ajuda/como-marcar-' + evento + '.mp4'" autoplay controls playsinline [muted]="true" (ended)="videoAberto.set(false)"></video>
+      <button type="button" class="principal" (click)="videoAberto.set(false)">Marcar minha mesa</button>
+    </section>
+  }
+
+  @if (ajudaAberta()) {
+    <div class="sombra" (click)="ajudaAberta.set(false)"></div>
+    <section class="painel sobre" role="dialog" aria-label="Falar com o atendente">
+      <h2>Falar com o atendente</h2>
+      <p>O WhatsApp abre com esta mensagem pronta:</p>
+      <div class="mensagem">{{ mensagemAjuda() }}</div>
+      <a class="principal" [href]="linkAjuda()" target="_blank" rel="noopener">Abrir WhatsApp</a>
+      <button type="button" class="secundario" (click)="ajudaAberta.set(false)">Voltar</button>
+    </section>
+  }
+</div>

@@ -6,7 +6,7 @@
 - Auth storage: SQLite (file `backend/database/auth.db`).
 - Domain data: Oracle DB via `oracledb` driver (optional for dev; see “Oracle Setup”).
 - Frontend: Angular 20 (standalone components) + PrimeNG 20 + custom SCSS.
-- Docker: Separate images for frontend (`Dockerfile`) and backend (`Dockerfileapi`).
+- Docker: Separate images for frontend (`Dockerfile.web`) and backend (`Dockerfile.api`).
 
 **Project Layout**
 - `backend/` — Express API
@@ -46,16 +46,19 @@
     - Antiban (opcionais): `WHATSAPP_MIN_INTERVAL_MS` (12000, intervalo mínimo entre conversas), `WHATSAPP_TYPING_MIN_MS`/`WHATSAPP_TYPING_MAX_MS` (1500/4000, "digitando..." antes de cada mensagem).
     - Antes de enviar, o número é conferido em `/user/check`; sem WhatsApp, nada é enviado. A mesma reserva não é reenviada com sucesso em menos de 10 min.
     - Envio é uma mensagem de texto só (sem PDF). Templates ficam em `whatsapp_templates` (vários por evento, até 10); a prévia sorteia um e o envio usa o mesmo `templateIndex`. Todos terminam com o convite para responder OK.
+  - Automarcação (o hóspede marca a própria mesa, sem login):
+    - Telas `/marcar-ano-novo` e `/marcar-natal`; configuração em `/automarcacao` (liga/desliga, data do evento, prazo, WhatsApp do atendente e diretrizes, no SQLite `automarcacao_config`). Começa desligada.
+    - API pública em `/publico/automarcacao/:evento` (só ela precisa ser aberta para a internet). A gravação usa `getOracle().transaction()`: ocupa todas as cadeiras pedidas ou nenhuma.
+    - Acesso externo: endereço da API em `frontend/public/automarcacao.json` (`apiUrl`; vazio usa o do build) e domínio da tela em `CORS_ORIGIN`.
+    - Limites por IP a cada 15 min (opcionais): `AUTOMARCACAO_MAX_ERROS` (30) e `AUTOMARCACAO_MAX_IDENTIFICACOES` (150).
   - Refresh/Register endpoints: set `API_KEY` if calling `/auth/refresh` or `/auth/register` from trusted clients
 
 **How To Run (Docker)**
-- Frontend image (serves Angular build via Nginx):
-  - Build: `docker build -f Dockerfile -t app-frontend .`
-  - Run: `docker run -p 8080:80 app-frontend`
-- Backend image:
-  - Build: `docker build -f Dockerfileapi -t app-backend .`
-  - Run: `docker run -e JWT_SECRET=... -e CORS_ORIGIN=http://localhost:4200 -p 3001:3001 app-backend`
-  - Note: Container defaults to `PORT=3001`. Provide Oracle env vars if needed.
+- API: `docker build -f Dockerfile.api -t enosis-api .` (porta 4000, dados do SQLite em `/data`)
+- Web: `docker build -f Dockerfile.web -t enosis-web .` (porta 80; o nginx repassa `/api` para `API_URL`)
+- Passo a passo do Easypanel: `docs/easypanel.md`
+- `EXPOSTO_INTERNET=1` (padrão na imagem da API): exige `ADMIN_PASSWORD` se o admin ainda tiver a senha padrão, e exige login em `/auth/register` e `/auth/reset-password`, porque a API key é pública (vai no JavaScript da tela).
+- `RATE_LIMIT_MAX`: requisições por IP a cada 15 min (100; na imagem, 3000).
 
 **Backend Details**
 - Entry: `backend/server.js`

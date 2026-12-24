@@ -1,0 +1,79 @@
+<div class="card">
+  <h1>Automarcação</h1>
+  <p>O hóspede marca a própria mesa pelo link abaixo, sem login.</p>
+
+  <div class="abas">
+    @for (e of eventos; track e.chave) {
+      <button pButton type="button" [label]="e.nome" [class.p-button-outlined]="selecionado !== e" (click)="selecionar(e)"></button>
+    }
+  </div>
+
+  @if (config; as c) {
+    <div class="linha">
+      <p-toggleSwitch inputId="ativa" [(ngModel)]="c.ativa"></p-toggleSwitch>
+      <label for="ativa">{{ c.ativa ? 'Ligada' : 'Desligada' }}</label>
+      <a [href]="selecionado.rota" target="_blank" rel="noopener">{{ link }}</a>
+    </div>
+
+    @if (qr) {
+      <div class="qr">
+        <img [src]="qr" [alt]="'QR Code para marcar a mesa do ' + selecionado.nome" />
+        <div>
+          <h2>QR Code do hóspede</h2>
+          <p>Abre o link acima. Baixe com esta tela aberta pelo endereço público do sistema: o código leva o endereço que está no navegador.</p>
+          <a class="p-button p-component" [href]="qr" [download]="'qrcode' + selecionado.rota.replace('/', '-') + '.png'"><i class="pi pi-download"></i> Baixar para imprimir</a>
+        </div>
+      </div>
+    }
+
+    <div class="campos">
+      <label>Data do evento
+        <input type="date" [(ngModel)]="c.dataEvento" />
+        <small>Só marca quem estiver hospedado nesta noite.</small>
+      </label>
+      <label>Marcar até
+        <input type="datetime-local" [(ngModel)]="c.prazo" />
+        <small>Horário do hotel. Vazio: até o fim do dia do evento.</small>
+      </label>
+      <label>WhatsApp do atendente
+        <input type="tel" [(ngModel)]="c.whatsapp" placeholder="+55 81 99999-9999" maxlength="25" />
+        <small>Abre no botão "Falar com o atendente".</small>
+      </label>
+    </div>
+
+    <h2>Diretrizes do evento</h2>
+    <p>O hóspede precisa concordar com todas antes de escolher a mesa.</p>
+    @for (d of c.diretrizes; track d; let i = $index) {
+      <div class="diretriz">
+        <div class="linha">
+          <input type="text" [(ngModel)]="d.titulo" placeholder="Título" aria-label="Título da diretriz" maxlength="120" />
+          <button pButton type="button" class="p-button-text" icon="pi pi-arrow-up" aria-label="Subir" [disabled]="i === 0" (click)="mover(i, -1)"></button>
+          <button pButton type="button" class="p-button-text" icon="pi pi-arrow-down" aria-label="Descer" [disabled]="i === c.diretrizes.length - 1" (click)="mover(i, 1)"></button>
+          <button pButton type="button" class="p-button-text p-button-danger" icon="pi pi-trash" aria-label="Remover" (click)="remover(i)"></button>
+        </div>
+        <textarea rows="5" [(ngModel)]="d.texto" placeholder="Texto. Cada linha aparece separada para o hóspede." aria-label="Texto da diretriz" maxlength="5000"></textarea>
+      </div>
+    }
+    <div class="linha">
+      <button pButton type="button" class="p-button-outlined" icon="pi pi-plus" label="Adicionar diretriz" [disabled]="c.diretrizes.length >= 20" (click)="adicionar()"></button>
+      <button pButton type="button" icon="pi pi-check" label="Salvar" [loading]="salvando" (click)="salvar()"></button>
+    </div>
+  }
+
+  <h2>Marcações feitas pelos hóspedes</h2>
+  @if (registros.length) {
+    <p>Mostra as 200 mais recentes. Cancelamentos são feitos na tela de reserva do evento e não aparecem aqui.</p>
+    <div class="tabela">
+      <table>
+        <thead><tr><th>Quando</th><th>Reserva</th><th>UH</th><th>Mesa</th><th>Pessoas</th></tr></thead>
+        <tbody>
+          @for (r of registros; track r.id) {
+            <tr><td>{{ r.created_at | date: 'dd/MM HH:mm' }}</td><td>{{ r.numreserva }}</td><td>{{ r.coduh }}</td><td>{{ r.nummesa }}</td><td>{{ r.quantidade }}</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  } @else {
+    <p>Nenhuma marcação ainda.</p>
+  }
+</div>

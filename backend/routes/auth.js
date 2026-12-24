@@ -13,6 +13,16 @@ const { requireApiKey } = require('../middleware/apiKeyAuth');
 
 const router = express.Router();
 
+// A API key vai dentro do JavaScript da tela, então qualquer visitante pode lê-la. Na rede do
+// hotel isso basta; exposto na internet, criar usuário e trocar senha exigem login.
+function exigirLoginSeExposto(req, res, next) {
+  if (process.env.EXPOSTO_INTERNET !== '1') return next();
+  if (!req.headers.authorization) {
+    return next(new ApiError(403, 'Peça a um administrador, na tela Usuários', 'LOGIN_REQUIRED'));
+  }
+  authenticateToken(req, res, next);
+}
+
 /**
  * POST /auth/login
  * Autenticar usuário e retornar token JWT
@@ -206,7 +216,7 @@ router.post('/validate', (req, res, next) => {
  * POST /auth/register
  * Registrar novo usuário (opcional)
  */
-router.post('/register', requireApiKey, async (req, res, next) => {
+router.post('/register', requireApiKey, exigirLoginSeExposto, async (req, res, next) => {
   try {
     const { username, email, password, fullName } = req.body;
 
@@ -294,12 +304,16 @@ router.post('/register', requireApiKey, async (req, res, next) => {
  * POST /auth/reset-password
  * Resetar senha do usuário através do email
  */
-router.post('/reset-password', requireApiKey, async (req, res, next) => {
+router.post('/reset-password', requireApiKey, exigirLoginSeExposto, async (req, res, next) => {
   try {
     const { email, password } = req.body;
 
     if (!email || !password) {
       return next(new ApiError(400, 'Email e nova senha são obrigatórios', 'MISSING_FIELDS'));
+    }
+
+    if (req.user && req.user.email !== email) {
+      return next(new ApiError(403, 'Você só pode trocar a sua própria senha', 'FORBIDDEN'));
     }
 
     if (password.length < 6) {

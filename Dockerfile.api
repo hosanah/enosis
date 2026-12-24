@@ -1,0 +1,36 @@
+# API do Enosis. Contexto de build: raiz do repositório.
+FROM node:22-bookworm-slim AS build
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl unzip && rm -rf /var/lib/apt/lists/*
+# O usuário do Oracle do hotel usa o verificador de senha 10G, que o modo thin não aceita
+# (NJS-116). Por isso a imagem leva o Instant Client, na mesma versão do servidor atual.
+ARG INSTANTCLIENT_URL=https://download.oracle.com/otn_software/linux/instantclient/1928000/instantclient-basic-linux.x64-19.28.0.0.0dbru.zip
+RUN mkdir -p /opt/oracle && curl -fsSL "$INSTANTCLIENT_URL" -o /tmp/ic.zip \
+  && unzip -q /tmp/ic.zip -d /opt/oracle && mv /opt/oracle/instantclient_* /opt/oracle/instantclient && rm /tmp/ic.zip
+WORKDIR /app
+COPY backend/package.json ./
+RUN npm install --omit=dev --no-audit --no-fund
+
+FROM node:22-bookworm-slim
+RUN apt-get update && apt-get install -y --no-install-recommends libaio1 tzdata && rm -rf /var/lib/apt/lists/*
+COPY --from=build /opt/oracle /opt/oracle
+RUN echo /opt/oracle/instantclient > /etc/ld.so.conf.d/oracle.conf && ldconfig
+WORKDIR /app
+COPY --from=build /app/node_modules ./node_modules
+COPY backend/ ./
+COPY frontend/public/logotipo.png ./assets/logotipo.png
+
+# TZ: o Oracle guarda DATE sem fuso, então o container precisa estar no horário do hotel.
+# EXPOSTO_INTERNET: ver "Easypanel" no AGENTS.md.
+ENV NODE_ENV=production \
+    PORT=4000 \
+    TZ=America/Recife \
+    UV_THREADPOOL_SIZE=16 \
+    ORACLE_CLIENT_LIB_DIR=/opt/oracle/instantclient \
+    AUTH_DB_PATH=/data/auth.db \
+    EXPOSTO_INTERNET=1 \
+    RATE_LIMIT_MAX=3000
+EXPOSE 4000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s \
+  CMD node -e "fetch('http://127.0.0.1:'+process.env.PORT+'/health').then(r=>process.exit(r.ok?0:1),()=>process.exit(1))"
+# O volume /data pode chegar como root (ou com um auth.db copiado): acerta o dono e roda sem root
+CMD ["sh", "-c", "mkdir -p /data && chown -R node:node /data && exec setpriv --reuid=node --regid=node --init-groups node server.js"]

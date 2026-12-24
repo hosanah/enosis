@@ -206,7 +206,8 @@ async function initOracle() {
         try {
           oracledb.initOracleClient({ libDir: process.env.ORACLE_CLIENT_LIB_DIR });
         } catch (e) {
-          // Ignorar se já inicializado ou não disponível; thin mode funcionará
+          // Segue em modo thin, que pode ser recusado pelo banco (NJS-116)
+          console.warn('⚠ Oracle Instant Client não carregou:', e.message);
         }
       }
       pool = await createPoolAndTest();
@@ -382,6 +383,25 @@ function getOracle() {
       return withConnection(q, async (conn) => {
         const res = await conn.execute(q, binds, { autoCommit: true });
         return { rows: res.rows || [], rowCount: res.rowsAffected || 0 };
+      }, opts);
+    },
+    // Executa várias instruções na mesma conexão: grava tudo ou nada.
+    // fn recebe uma função query(sql, params); se fn lançar erro, desfaz com rollback.
+    async transaction(fn, opts = {}) {
+      return withConnection('TRANSACTION', async (conn) => {
+        const query = async (sql, params = []) => {
+          const { sql: q, params: p } = convertSql(sql, params);
+          const res = await conn.execute(q, toOracleBinds(p), { autoCommit: false });
+          return { rows: res.rows || [], rowCount: res.rowsAffected || 0 };
+        };
+        try {
+          const resultado = await fn(query);
+          await conn.commit();
+          return resultado;
+        } catch (err) {
+          try { await conn.rollback(); } catch (_) { /* fechar a conexão também desfaz */ }
+          throw err;
+        }
       }, opts);
     },
     get(sql, params = [], callback) {

@@ -32,6 +32,8 @@ const anonovoRoutes = require('./routes/anonovo.routes');
 const anonovoRelatoriosRoutes = require('./routes/anonovo.relatorios');
 const whatsappRoutes = require('./routes/whatsapp');
 const mapaPublicoRoutes = require('./routes/mapa-publico');
+const automarcacaoRoutes = require('./routes/automarcacao');
+const automarcacaoPublicoRoutes = require('./routes/automarcacao-publico');
 
 // Importar middleware de autenticação
 const { authenticateToken } = require('./middleware/auth');
@@ -40,6 +42,7 @@ const { authenticateToken } = require('./middleware/auth');
 const { initDatabase } = require('./config/database');
 const { initAuthDatabase } = require('./config/authdb');
 const { initWhatsApp } = require('./services/whatsapp');
+const { initAutomarcacao } = require('./services/automarcacao-config');
 const { isOracleReady, closeOracle, poolStats } = require('./config/oracle');
 
 const app = express();
@@ -54,7 +57,8 @@ app.use(helmet());
 // Rate limiting - limita requisições por IP
 const limiter = rateLimit({
   windowMs: 15 * 60 * 1000, // 15 minutos
-  max: 100, // máximo 100 requisições por IP por janela de tempo
+  // Por IP. Fora da rede local o hotel inteiro sai por um IP só: a imagem Docker usa um valor maior
+  max: Number(process.env.RATE_LIMIT_MAX) || 100,
   message: {
     error: 'Muitas requisições deste IP, tente novamente em 15 minutos.'
   },
@@ -133,6 +137,7 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerDocument));
 app.use('/auth/login', loginLimiter);
 app.use('/auth', authRoutes);
 app.use('/whatsapp', authenticateToken, whatsappRoutes);
+app.use('/automarcacao', authenticateToken, automarcacaoRoutes);
 
 // Rotas protegidas (requerem autenticação)
 // Verificador do banco de domínio (Oracle)
@@ -152,7 +157,8 @@ app.use('/natal', authenticateToken, requireDomainDb, natalRoutes);
 app.use('/natal/relatorios', authenticateToken, requireDomainDb, natalRelatoriosRoutes);
 app.use('/anonovo', authenticateToken, requireDomainDb, anonovoRoutes);
 app.use('/anonovo/relatorios', authenticateToken, requireDomainDb, anonovoRelatoriosRoutes);
-// Rota pública (sem login): ocupação das mesas para o mapa interativo
+// Rotas públicas (sem login): automarcação do hóspede e ocupação das mesas para o mapa interativo
+app.use('/publico/automarcacao', publicoLimiter, automarcacaoPublicoRoutes);
 app.use('/publico', publicoLimiter, requireDomainDb, mapaPublicoRoutes);
 
 // Rota para servir arquivos estáticos (se necessário)
@@ -170,6 +176,7 @@ async function startServer() {
   try {
     // Inicializar bancos de dados (SQLite para auth/sessões e Oracle para domínio)
     await initAuthDatabase();
+    await initAutomarcacao(require('./config/authdb').getAuthDb());
     await initWhatsApp(require('./config/authdb').getAuthDb());
     await initDatabase();
     console.log('Conexão… Banco de dados inicializado com sucesso');

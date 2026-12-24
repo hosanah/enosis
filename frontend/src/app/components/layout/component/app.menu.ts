@@ -31,6 +31,7 @@ export class AppMenu {
           { label: 'Reserva Ano Novo', icon: 'pi pi-fw pi-calendar', routerLink: ['/reserva-ano-novo'] },
           { label: 'Mapa Natal', icon: 'pi pi-fw pi-map', url: '/mapa-natal', target: '_blank' },
           { label: 'Mapa Ano Novo', icon: 'pi pi-fw pi-map', url: '/mapa-ano-novo', target: '_blank' },
+          { label: 'Automarcação', icon: 'pi pi-fw pi-mobile', routerLink: ['/automarcacao'] },
           { label: 'WhatsApp', icon: 'pi pi-fw pi-whatsapp', routerLink: ['/whatsapp'] },
           { label: 'Diretrizes', icon: 'pi pi-fw pi-cog', routerLink: ['/diretrizes'] },
           { label: 'Relatórios', icon: 'pi pi-fw pi-file', routerLink: ['/relatorios'] }

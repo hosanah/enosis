@@ -6,6 +6,8 @@ const { seedDiretrizes } = require('./diretrizes.seed');
 
 let db = null;
 
+const SENHA_PADRAO = 'admin123';
+
 function getAuthDbPath() {
   return process.env.AUTH_DB_PATH || path.join(__dirname, '..', 'database', 'auth.db');
 }
@@ -68,11 +70,22 @@ function initSchema() {
 
 async function createDefaultUser() {
   return new Promise((resolve, reject) => {
-    db.get('SELECT id FROM users WHERE username = ?', ['admin'], async (err, row) => {
+    db.get('SELECT id, password FROM users WHERE username = ?', ['admin'], async (err, row) => {
       if (err) return reject(err);
-      if (row) return resolve();
       try {
-        const hashed = await bcrypt.hash('admin123', 12);
+        // Exposto na internet, o admin não pode ficar com a senha padrão, que é pública
+        const exposto = process.env.EXPOSTO_INTERNET === '1';
+        const trocar = row && exposto && await bcrypt.compare(SENHA_PADRAO, row.password);
+        if (row && !trocar) return resolve();
+        const senha = process.env.ADMIN_PASSWORD || SENHA_PADRAO;
+        if (exposto && senha === SENHA_PADRAO) {
+          return reject(new Error('Defina ADMIN_PASSWORD (diferente da senha padrão) para o usuário admin antes de publicar na internet.'));
+        }
+        const hashed = await bcrypt.hash(senha, 12);
+        if (trocar) {
+          return db.run('UPDATE users SET password = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?', [hashed, row.id],
+            (e) => (e ? reject(e) : resolve()));
+        }
         db.run(
           'INSERT INTO users (username, email, password, full_name) VALUES (?, ?, ?, ?)',
           ['admin', 'admin@example.com', hashed, 'Administrador'],
