@@ -35,6 +35,7 @@ const mapaPublicoRoutes = require('./routes/mapa-publico');
 const automarcacaoRoutes = require('./routes/automarcacao');
 const automarcacaoPublicoRoutes = require('./routes/automarcacao-publico');
 const integracaoRoutes = require('./routes/integracao');
+const hotelRoutes = require('./routes/hotel');
 
 // Importar middleware de autenticação
 const { authenticateToken } = require('./middleware/auth');
@@ -139,8 +140,9 @@ app.use('/auth/login', loginLimiter);
 app.use('/auth', authRoutes);
 app.use('/whatsapp', authenticateToken, whatsappRoutes);
 app.use('/automarcacao', authenticateToken, automarcacaoRoutes);
-// n8n do hotel no modo local (chave própria, sem login)
+// n8n (chave própria, sem login): Enosis em modo local e Oracle do hotel
 app.use('/integracao', integracaoRoutes);
+app.use('/hotel', hotelRoutes);
 
 // Rotas protegidas (requerem autenticação)
 // Verificador do banco de domínio (Oracle)

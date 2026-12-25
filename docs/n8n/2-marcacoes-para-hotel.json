@@ -1,0 +1,212 @@
+{
+  "name": "Enosis 2 - Marcações para o hotel",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "a-cada-1-min",
+      "name": "A cada 1 min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "enosis",
+              "name": "enosis",
+              "value": "https://SEU-DOMINIO/api/integracao",
+              "type": "string"
+            },
+            {
+              "id": "hotel",
+              "name": "hotel",
+              "value": "http://192.168.150.18:4000/hotel",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "enderec-os",
+      "name": "Endereços",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Endereços').first().json.enosis }}/pendentes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "buscar-pendentes",
+      "name": "Buscar pendentes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "tem",
+              "leftValue": "={{ $json.cadeiras.length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "so-se-houver",
+      "name": "Só se houver",
+      "type": "n8n-nodes-base.filter",
+      "typeVersion": 2.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Endereços').first().json.hotel }}/gravar",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ cadeiras: $json.cadeiras }) }}",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "gravar-no-hotel",
+      "name": "Gravar no hotel",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Endereços').first().json.enosis }}/confirmar",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ linhas: $json.linhas }) }}",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "confirmar-no-enosis",
+      "name": "Confirmar no Enosis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "A cada 1 min": {
+      "main": [
+        [
+          {
+            "node": "Endereços",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Endereços": {
+      "main": [
+        [
+          {
+            "node": "Buscar pendentes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar pendentes": {
+      "main": [
+        [
+          {
+            "node": "Só se houver",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Só se houver": {
+      "main": [
+        [
+          {
+            "node": "Gravar no hotel",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gravar no hotel": {
+      "main": [
+        [
+          {
+            "node": "Confirmar no Enosis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Recife"
+  },
+  "active": false
+}

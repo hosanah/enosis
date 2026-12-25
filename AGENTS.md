@@ -58,7 +58,7 @@
 - API: `docker build -f Dockerfile.api -t enosis-api .` (porta 4000, dados do SQLite em `/data`)
 - Web: `docker build -f Dockerfile.web -t enosis-web .` (porta 80; o nginx repassa `/api` para `API_URL`)
 - Passo a passo do Easypanel: `docs/easypanel.md`
-- Modo local (`MODO_LOCAL=1`, sem Oracle, dados trocados pelo n8n): `docs/n8n/README.md`. `backend/config/local.js` roda o SQL das rotas em SQLite: função ou sintaxe nova do Oracle usada numa rota precisa ser tratada lá também. `''` e NULL são diferentes no SQLite, e concatenar NULL dá NULL.
+- Modo local (`MODO_LOCAL=1`, sem Oracle, dados trocados pelo n8n): `docs/n8n/README.md`. O backend do hotel (sem `MODO_LOCAL`) atende `/hotel`, por onde o n8n lê e grava no Oracle. `backend/config/local.js` roda o SQL das rotas em SQLite: função ou sintaxe nova do Oracle usada numa rota precisa ser tratada lá também. `''` e NULL são diferentes no SQLite, e concatenar NULL dá NULL.
 - `EXPOSTO_INTERNET=1` (padrão na imagem da API): exige `ADMIN_PASSWORD` se o admin ainda tiver a senha padrão, e exige login em `/auth/register` e `/auth/reset-password`, porque a API key é pública (vai no JavaScript da tela).
 - `RATE_LIMIT_MAX`: requisições por IP a cada 15 min (100; na imagem, 3000).
 
