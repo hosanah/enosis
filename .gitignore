@@ -7,3 +7,6 @@
 
 # Ignore backend package lock
 backend/package-lock.json
+
+# Banco do modo local (dados de hóspedes)
+backend/database/local.db*

@@ -1,0 +1,248 @@
+{
+  "name": "Enosis 2 - Marcações para o Oracle",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "a-cada-1-min",
+      "name": "A cada 1 min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "url",
+              "name": "url",
+              "value": "https://SEU-DOMINIO/api/integracao",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "enderec-o-do-enosis",
+      "name": "Endereço do Enosis",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Endereço do Enosis').first().json.url }}/pendentes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "buscar-pendentes",
+      "name": "Buscar pendentes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "fieldToSplitOut": "cadeiras",
+        "options": {}
+      },
+      "id": "separar-cadeiras",
+      "name": "Separar cadeiras",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "database",
+        "operation": "execute",
+        "query": "=UPDATE CM.{{ $json.evento === 'natal' ? 'ENOMARCACAOITEM' : 'ENOMARCACAOITEMANO' }}\n   SET IDRESERVASFRONT = NULLIF(:reserva, 0), STATUS = :status, DESCRICAO = :descricao\n WHERE IDMARCACAOITEM = :item\n   AND NVL(IDRESERVASFRONT, 0) IN (:anterior, :reserva)",
+        "options": {
+          "params": {
+            "values": [
+              {
+                "name": "reserva",
+                "bindDirection": "in",
+                "datatype": "number",
+                "valueNumber": "={{ $json.idreservasfront }}"
+              },
+              {
+                "name": "status",
+                "bindDirection": "in",
+                "datatype": "number",
+                "valueNumber": "={{ $json.status }}"
+              },
+              {
+                "name": "descricao",
+                "bindDirection": "in",
+                "datatype": "string",
+                "valueString": "={{ $json.descricao }}"
+              },
+              {
+                "name": "item",
+                "bindDirection": "in",
+                "datatype": "number",
+                "valueNumber": "={{ $json.idmarcacaoitem }}"
+              },
+              {
+                "name": "anterior",
+                "bindDirection": "in",
+                "datatype": "number",
+                "valueNumber": "={{ $json.anterior }}"
+              }
+            ]
+          }
+        }
+      },
+      "id": "gravar-no-oracle",
+      "name": "Gravar no Oracle",
+      "type": "n8n-nodes-base.oracleDatabase",
+      "typeVersion": 1,
+      "position": [
+        880,
+        0
+      ],
+      "executeOnce": false,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "resource": "database",
+        "operation": "execute",
+        "query": "=SELECT 'natal' AS EVENTO, IDMARCACAOITEM, IDRESERVASFRONT, STATUS, DESCRICAO\n  FROM CM.ENOMARCACAOITEM WHERE IDMARCACAOITEM IN ({{ [0, ...$('Separar cadeiras').all().filter((i) => i.json.evento === 'natal').map((i) => Number(i.json.idmarcacaoitem))].join(', ') }})\nUNION ALL\nSELECT 'anonovo' AS EVENTO, IDMARCACAOITEM, IDRESERVASFRONT, STATUS, DESCRICAO\n  FROM CM.ENOMARCACAOITEMANO WHERE IDMARCACAOITEM IN ({{ [0, ...$('Separar cadeiras').all().filter((i) => i.json.evento === 'anonovo').map((i) => Number(i.json.idmarcacaoitem))].join(', ') }})",
+        "options": {}
+      },
+      "id": "reler-do-oracle",
+      "name": "Reler do Oracle",
+      "type": "n8n-nodes-base.oracleDatabase",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        0
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Endereço do Enosis').first().json.url }}/confirmar",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ linhas: $input.all().map((i) => i.json) }) }}",
+        "options": {
+          "timeout": 120000
+        }
+      },
+      "id": "confirmar-no-enosis",
+      "name": "Confirmar no Enosis",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ],
+      "executeOnce": true
+    }
+  ],
+  "connections": {
+    "A cada 1 min": {
+      "main": [
+        [
+          {
+            "node": "Endereço do Enosis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Endereço do Enosis": {
+      "main": [
+        [
+          {
+            "node": "Buscar pendentes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar pendentes": {
+      "main": [
+        [
+          {
+            "node": "Separar cadeiras",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separar cadeiras": {
+      "main": [
+        [
+          {
+            "node": "Gravar no Oracle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gravar no Oracle": {
+      "main": [
+        [
+          {
+            "node": "Reler do Oracle",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reler do Oracle": {
+      "main": [
+        [
+          {
+            "node": "Confirmar no Enosis",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Recife"
+  },
+  "active": false
+}

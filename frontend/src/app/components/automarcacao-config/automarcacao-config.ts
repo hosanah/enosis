@@ -8,7 +8,7 @@ import { toCanvas } from 'qrcode';
 import { ButtonModule } from 'primeng/button';
 import { ToggleSwitch } from 'primeng/toggleswitch';
 import { MessageService } from 'primeng/api';
-import { AutomarcacaoConfigService, ConfigAutomarcacao, EventoAutomarcacao, RegistroAutomarcacao } from '../../services/automarcacao.service';
+import { AutomarcacaoConfigService, ConfigAutomarcacao, EventoAutomarcacao, RegistroAutomarcacao, SituacaoIntegracao } from '../../services/automarcacao.service';
 
 @Component({
   selector: 'app-automarcacao-config',
@@ -28,6 +28,7 @@ export class AutomarcacaoConfigComponent implements OnInit {
   selecionado = this.eventos[0];
   config: ConfigAutomarcacao | null = null;
   registros: RegistroAutomarcacao[] = [];
+  integracao: SituacaoIntegracao | null = null;
   salvando = false;
   qr = '';
 
@@ -37,6 +38,7 @@ export class AutomarcacaoConfigComponent implements OnInit {
 
   ngOnInit(): void {
     this.selecionar(this.eventos[0]);
+    this.svc.integracao().subscribe((i) => (this.integracao = i));
   }
 
   selecionar(evento: (typeof this.eventos)[number]): void {

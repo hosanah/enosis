@@ -1,4 +1,5 @@
 const oracledb = require('oracledb');
+const { modoLocal, localPronto, abrirLocal, fecharLocal, getLocal } = require('./local');
 
 let pool = null;
 
@@ -197,6 +198,11 @@ async function createPoolAndTest() {
 }
 
 async function initOracle() {
+  if (modoLocal()) {
+    abrirLocal();
+    console.log('ℹ MODO_LOCAL=1: marcações no banco do próprio Enosis, sem consultar o Oracle');
+    return;
+  }
   if (pool) return;
   if (initPromise) return initPromise;
   initPromise = (async () => {
@@ -311,6 +317,7 @@ async function release(conn, err) {
 
 // Executa SQL com conexão do pool; SELECTs são repetidos uma vez se a conexão caiu
 function poolStats() {
+  if (modoLocal()) return { pronto: localPronto(), modo: 'local' };
   if (!pool) return { pronto: false };
   return {
     pronto: true,
@@ -375,6 +382,7 @@ async function withConnection(sql, fn, opts = {}) {
 }
 
 function getOracle() {
+  if (modoLocal()) return getLocal();
   if (!pool) throw new Error('Oracle não inicializado');
 
   return {
@@ -451,6 +459,7 @@ function getOracle() {
 }
 
 async function closeOracle() {
+  if (modoLocal()) return fecharLocal();
   if (retryTimer) { clearTimeout(retryTimer); retryTimer = null; }
   const old = pool;
   pool = null;
@@ -463,7 +472,7 @@ module.exports = {
   initOracle,
   getOracle,
   closeOracle,
-  isOracleReady: () => !!pool,
+  isOracleReady: () => (modoLocal() ? localPronto() : !!pool),
   poolStats,
   _internal: { isDeadConnectionError, isReadOnlySql, convertSql },
 };
