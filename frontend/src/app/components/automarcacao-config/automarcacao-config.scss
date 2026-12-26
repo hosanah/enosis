@@ -11,3 +11,19 @@ input:not([type='checkbox']), textarea { width: 100%; padding: .65rem .8rem; bor
 table { width: 100%; border-collapse: collapse; }
 th, td { padding: .6rem; border-bottom: 1px solid var(--surface-border); text-align: left; }
 .qr { display: flex; flex-wrap: wrap; align-items: center; gap: 1.5rem; margin-top: 1.5rem; img { width: 200px; border: 1px solid var(--surface-border); border-radius: 8px; } div { flex: 1 1 260px; } h2 { margin-top: 0; } a { gap: .5rem; text-decoration: none; } }
+
+.integracao {
+  margin-bottom: 1.5rem;
+
+  h2 { margin-top: 0; }
+}
+
+.conflitos {
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--p-red-300, #fca5a5);
+  border-radius: 6px;
+  background: var(--p-red-50, #fef2f2);
+  color: var(--p-red-800, #991b1b);
+
+  ul { margin: 0.5rem 0 0; }
+}

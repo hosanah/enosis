@@ -4,6 +4,8 @@
  */
 
 require('dotenv').config();
+// Com a porta externa aberta, valem as proteções de internet (AGENTS.md)
+if (process.env.EXTERNO_PORT) process.env.EXPOSTO_INTERNET = '1';
 
 // Oracle em modo thick roda cada consulta numa thread do libuv (padrão: 4).
 // Com 4 threads, 4 consultas lentas travam o pool inteiro (NJS-040). No Windows
@@ -34,6 +36,8 @@ const whatsappRoutes = require('./routes/whatsapp');
 const mapaPublicoRoutes = require('./routes/mapa-publico');
 const automarcacaoRoutes = require('./routes/automarcacao');
 const automarcacaoPublicoRoutes = require('./routes/automarcacao-publico');
+const integracaoRoutes = require('./routes/integracao');
+const hotelRoutes = require('./routes/hotel');
 
 // Importar middleware de autenticação
 const { authenticateToken } = require('./middleware/auth');
@@ -44,6 +48,8 @@ const { initAuthDatabase } = require('./config/authdb');
 const { initWhatsApp } = require('./services/whatsapp');
 const { initAutomarcacao } = require('./services/automarcacao-config');
 const { isOracleReady, closeOracle, poolStats } = require('./config/oracle');
+
+const { abrirAcessoExterno } = require('./config/acesso-externo');
 
 const app = express();
 // Confiar no primeiro proxy para que o express-rate-limit
@@ -138,6 +144,9 @@ app.use('/auth/login', loginLimiter);
 app.use('/auth', authRoutes);
 app.use('/whatsapp', authenticateToken, whatsappRoutes);
 app.use('/automarcacao', authenticateToken, automarcacaoRoutes);
+// n8n (chave própria, sem login): Enosis em modo local e Oracle do hotel
+app.use('/integracao', integracaoRoutes);
+app.use('/hotel', hotelRoutes);
 
 // Rotas protegidas (requerem autenticação)
 // Verificador do banco de domínio (Oracle)
@@ -188,6 +197,7 @@ async function startServer() {
       console.log(`Conexão Ambiente: ${process.env.NODE_ENV}`);
       console.log(`Conexão CORS habilitado para: ${process.env.CORS_ORIGIN}`);
     });
+    abrirAcessoExterno(app);
   } catch (error) {
     console.error('Erro ao iniciar servidor:', error);
     process.exit(1);

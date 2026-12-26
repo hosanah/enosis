@@ -6,6 +6,8 @@
 **/.env.*
 # Banco local com usuários e senhas: nunca vai na imagem
 **/*.db
+**/*.db-*
 **/*.bak
 backend/tests
 docs
+**/externo-*.pem

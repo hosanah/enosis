@@ -60,6 +60,13 @@ export interface RegistroAutomarcacao {
   created_at: string;
 }
 
+/** Troca de dados com o hotel pelo n8n. Só existe quando a API roda em modo local. */
+export interface SituacaoIntegracao {
+  cargas: Partial<Record<'hospedes' | 'mesas' | 'uhs', { recebidaEm: string; linhas: number }>>;
+  aguardando: number;
+  conflitos: { evento: EventoAutomarcacao; nummesa: number | string; coduh: string | null; numreserva: string | null; cadeiras: number }[];
+}
+
 /** Rotas públicas usadas pelo hóspede, sem login. */
 @Injectable({ providedIn: 'root' })
 export class AutomarcacaoService {
@@ -115,5 +122,9 @@ export class AutomarcacaoConfigService {
 
   registros(evento: EventoAutomarcacao): Observable<RegistroAutomarcacao[]> {
     return this.http.get<{ data: RegistroAutomarcacao[] }>(`${this.url}/${evento}/registros`).pipe(map((r) => r.data));
+  }
+
+  integracao(): Observable<SituacaoIntegracao | null> {
+    return this.http.get<{ data: SituacaoIntegracao | null }>(`${this.url}/integracao/situacao`).pipe(map((r) => r.data));
   }
 }

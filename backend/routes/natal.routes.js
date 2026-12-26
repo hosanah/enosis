@@ -6,7 +6,7 @@ const { filtroStatusReserva } = require('../services/status-reserva');
 const { getAuthDb } = require('../config/authdb');
 
 const phoneExpr = `CASE
-    WHEN TEL.DDI IS NULL THEN NULL
+    WHEN TEL.DDI IS NULL THEN ''
     WHEN SUBSTR(TRIM(TO_CHAR(TEL.DDI)), 1, 1) = '+' THEN TRIM(TO_CHAR(TEL.DDI))
     ELSE '+' || TRIM(TO_CHAR(TEL.DDI))
   END

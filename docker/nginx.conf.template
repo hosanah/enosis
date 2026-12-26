@@ -32,6 +32,8 @@ server {
         proxy_set_header X-Forwarded-For $ip_cliente;
         # Tela e API estão no mesmo domínio: não depende do CORS_ORIGIN
         proxy_set_header Origin "";
+        include /etc/nginx/api-ssl.conf;
+        proxy_connect_timeout 10s;
         proxy_read_timeout 130s;
     }
 

@@ -1,0 +1,291 @@
+{
+  "name": "Enosis 1 - Hotel para o Enosis",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 10
+            }
+          ]
+        }
+      },
+      "id": "a-cada-10-min",
+      "name": "A cada 10 min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "enosis",
+              "name": "enosis",
+              "value": "https://SEU-DOMINIO/api/integracao",
+              "type": "string"
+            },
+            {
+              "id": "hotel",
+              "name": "hotel",
+              "value": "http://192.168.150.18:4000/hotel",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "enderec-os",
+      "name": "Endereços",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Endereços').first().json.enosis }}/inicio",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "hora-de-ini-cio",
+      "name": "Hora de início",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        440,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Endereços').first().json.hotel }}/hospedes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "ler-ho-spedes",
+      "name": "Ler hóspedes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Endereços').first().json.enosis }}/carga/hospedes",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ linhas: $json.linhas }) }}",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "enviar-ho-spedes",
+      "name": "Enviar hóspedes",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        880,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Endereços').first().json.hotel }}/mesas",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "ler-mesas",
+      "name": "Ler mesas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1100,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Endereços').first().json.enosis }}/carga/mesas",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ inicio: $('Hora de início').first().json.inicio, linhas: $json.linhas }) }}",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "enviar-mesas",
+      "name": "Enviar mesas",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1320,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Endereços').first().json.hotel }}/uhs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "ler-uhs",
+      "name": "Ler UHs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1540,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $('Endereços').first().json.enosis }}/carga/uhs",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ linhas: $json.linhas }) }}",
+        "options": {
+          "timeout": 150000
+        }
+      },
+      "id": "enviar-uhs",
+      "name": "Enviar UHs",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1760,
+        0
+      ]
+    }
+  ],
+  "connections": {
+    "A cada 10 min": {
+      "main": [
+        [
+          {
+            "node": "Endereços",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Endereços": {
+      "main": [
+        [
+          {
+            "node": "Hora de início",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Hora de início": {
+      "main": [
+        [
+          {
+            "node": "Ler hóspedes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler hóspedes": {
+      "main": [
+        [
+          {
+            "node": "Enviar hóspedes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar hóspedes": {
+      "main": [
+        [
+          {
+            "node": "Ler mesas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler mesas": {
+      "main": [
+        [
+          {
+            "node": "Enviar mesas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar mesas": {
+      "main": [
+        [
+          {
+            "node": "Ler UHs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ler UHs": {
+      "main": [
+        [
+          {
+            "node": "Enviar UHs",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Recife"
+  },
+  "active": false
+}

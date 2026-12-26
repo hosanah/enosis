@@ -2,6 +2,27 @@
   <h1>Automarcação</h1>
   <p>O hóspede marca a própria mesa pelo link abaixo, sem login.</p>
 
+  @if (integracao; as i) {
+    <section class="integracao" aria-labelledby="titulo-integracao">
+      <h2 id="titulo-integracao">Troca de dados com o hotel</h2>
+      <p>
+        Hóspedes recebidos: <strong>{{ i.cargas.hospedes ? (i.cargas.hospedes.recebidaEm | date: 'dd/MM HH:mm') : 'nunca' }}</strong>.
+        Mesas recebidas: <strong>{{ i.cargas.mesas ? (i.cargas.mesas.recebidaEm | date: 'dd/MM HH:mm') : 'nunca' }}</strong>.
+        Cadeiras aguardando gravação no hotel: <strong>{{ i.aguardando }}</strong>.
+      </p>
+      @if (i.conflitos.length) {
+        <div class="conflitos" role="alert">
+          <strong>Lugares ocupados por outra reserva no sistema do hotel. Cancele a marcação aqui e escolha outra mesa:</strong>
+          <ul>
+            @for (c of i.conflitos; track $index) {
+              <li>{{ c.evento === 'natal' ? 'Natal' : 'Ano Novo' }}, mesa {{ c.nummesa }}: UH {{ c.coduh || '-' }}, reserva {{ c.numreserva || '-' }}, {{ c.cadeiras }} lugar(es)</li>
+            }
+          </ul>
+        </div>
+      }
+    </section>
+  }
+
   <div class="abas">
     @for (e of eventos; track e.chave) {
       <button pButton type="button" [label]="e.nome" [class.p-button-outlined]="selecionado !== e" (click)="selecionar(e)"></button>
