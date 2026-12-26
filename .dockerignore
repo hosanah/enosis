@@ -10,3 +10,4 @@
 **/*.bak
 backend/tests
 docs
+**/externo-*.pem

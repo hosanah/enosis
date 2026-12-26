@@ -8,8 +8,10 @@ RUN npx ng build --configuration production,docker
 
 FROM nginx:1.28-alpine
 COPY docker/nginx.conf.template /etc/nginx/templates/default.conf.template
+COPY --chmod=755 docker/20-api-ssl.sh /docker-entrypoint.d/20-api-ssl.sh
 COPY --from=build /app/dist/frontend/browser/ /usr/share/nginx/html/
-# API_URL: endereço interno da API, sem barra no final (no Easypanel: http://PROJETO_api:4000)
+# API_URL: endereço interno da API, sem barra no final (no Easypanel: http://PROJETO_api:4000).
+# Com o backend no hotel: https://IP_DO_HOTEL:4443 e API_CERT (docs/easypanel-hotel.md)
 ENV API_URL=http://api:4000 \
     NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1
 EXPOSE 80

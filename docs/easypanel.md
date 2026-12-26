@@ -4,7 +4,7 @@ São dois serviços do tipo **App** no mesmo projeto. Os dois usam o repositóri
 
 **Antes de começar:** o servidor do Easypanel precisa alcançar o Oracle do hotel (endereço interno, porta 1521), por estar na mesma rede ou por VPN. O servidor precisa ser x86-64.
 
-Sem acesso ao Oracle, use o modo local com o n8n: [n8n/README.md](n8n/README.md).
+Sem esse acesso, há dois caminhos: manter o backend no hotel e publicar só a tela ([easypanel-hotel.md](easypanel-hotel.md)), ou o modo local com o n8n ([n8n/README.md](n8n/README.md)).
 
 ## 1. Serviço `api`
 - Dockerfile: `Dockerfile.api`
