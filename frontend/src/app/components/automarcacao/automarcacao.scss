@@ -73,7 +73,6 @@ h1 { margin-bottom: 10px; font-size: 32px; font-weight: 800; line-height: 1.05; 
   .ativa { background: #fff; color: var(--mar); box-shadow: 0 1px 4px #0a4f5e30; } }
 label { display: block; margin-bottom: 16px; font-size: 15px; font-weight: 650; }
 input:not([type='checkbox']) { display: block; width: 100%; height: 54px; margin-top: 6px; padding: 0 14px; border: 1.5px solid var(--linha); border-radius: 13px; background: #fff; font-size: 18px; }
-.duas { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; input { padding: 0 10px !important; font-size: 16px !important; } }
 .erro { margin: -2px 0 14px; color: #a8320f; font-weight: 600; }
 
 .diretriz { margin: 20px 0; h2 { margin-bottom: 6px; color: var(--mar); font-size: 19px; font-weight: 750; line-height: 1.2; } p { white-space: pre-line; overflow-wrap: anywhere; line-height: 1.6; } }

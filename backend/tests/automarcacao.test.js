@@ -88,13 +88,14 @@ test('automarcação', async (t) => {
     assert.equal((await chamar(PUB)).data.situacao, 'aberta');
   });
 
-  await t.test('identifica por reserva ou por apartamento com as duas datas', async () => {
+  await t.test('identifica por reserva ou só pelo apartamento', async () => {
     const r = await chamar(`${PUB}/identificar`, { numreserva: '48213' });
     assert.deepEqual(r.data.reserva, { numreserva: '48213', coduh: '1207', nome: 'Marina', totalHospedes: 4 });
     assert.equal((await chamar(`${PUB}/identificar`, { numreserva: '1' })).status, 404);
     assert.equal((await chamar(`${PUB}/identificar`, { numreserva: "1' OR 1=1" })).status, 400);
-    assert.equal((await chamar(`${PUB}/identificar`, { apartamento: '1207' })).status, 400);
-    assert.equal((await chamar(`${PUB}/identificar`, { apartamento: '1207', checkin: '2099-12-28', checkout: '2100-01-02' })).status, 200);
+    assert.equal((await chamar(`${PUB}/identificar`, { apartamento: '1207' })).status, 200);
+    assert.equal((await chamar(`${PUB}/identificar`, { apartamento: '9999' })).status, 404);
+    assert.equal((await chamar(`${PUB}/identificar`, {})).status, 400);
   });
 
   await t.test('exige aceite, sessão e respeita o número de hóspedes', async () => {

@@ -55,20 +55,18 @@ async function consultarReservas(db, condicao, params, dataEvento) {
   return [...new Map((rows || []).map((r) => [campo(r, 'IDRESERVASFRONT'), mapearReserva(r)])).values()];
 }
 
-// Identificação: número da reserva, ou apartamento com check-in e check-out
+// Identificação: número da reserva ou apartamento
 async function identificar(db, dados, dataEvento) {
   const reservas = dados.numreserva
     ? await consultarReservas(db, 'RV.NUMRESERVA = ?', [dados.numreserva], dataEvento)
-    : await consultarReservas(db, `UPPER(TRIM(RV.CODUH)) = ?
-       AND TRUNC(RV.DATACHEGPREVISTA) = TO_DATE(?, 'YYYY-MM-DD')
-       AND TRUNC(RV.DATAPARTPREVISTA) = TO_DATE(?, 'YYYY-MM-DD')`, [dados.apartamento, dados.checkin, dados.checkout], dataEvento);
+    : await consultarReservas(db, 'UPPER(TRIM(RV.CODUH)) = ?', [dados.apartamento], dataEvento);
   if (!reservas.length) {
     throw erro(404, 'Não encontramos uma reserva com esses dados para a noite do evento. Confira ou fale com o atendente.', 'RESERVA_NAO_ENCONTRADA');
   }
   if (reservas.length > 1) {
     throw erro(409, dados.numreserva
-      ? 'Este número tem mais de um apartamento. Entre pelo apartamento e pelas datas.'
-      : 'Encontramos mais de uma reserva com esses dados. Fale com o atendente.', 'RESERVA_DUPLICADA');
+      ? 'Este número tem mais de um apartamento. Entre pelo apartamento.'
+      : 'Este apartamento tem mais de uma reserva. Entre pelo número da reserva.', 'RESERVA_DUPLICADA');
   }
   return reservas[0];
 }

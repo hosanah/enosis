@@ -50,10 +50,6 @@
             <label>Apartamento
               <input name="apartamento" [(ngModel)]="apartamento" autocomplete="off" autocapitalize="characters" maxlength="20" />
             </label>
-            <div class="duas">
-              <label>Check-in <input type="date" name="checkin" [(ngModel)]="checkin" /></label>
-              <label>Check-out <input type="date" name="checkout" [(ngModel)]="checkout" /></label>
-            </div>
           }
           @if (erro()) { <div class="erro" role="alert">{{ erro() }}</div> }
           <button class="principal" [disabled]="ocupado()">{{ ocupado() ? 'Procurando…' : 'Continuar' }}</button>
