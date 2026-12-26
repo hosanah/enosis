@@ -55,12 +55,42 @@ async function consultarReservas(db, condicao, params, dataEvento) {
   return [...new Map((rows || []).map((r) => [campo(r, 'IDRESERVASFRONT'), mapearReserva(r)])).values()];
 }
 
+// O hóspede digita "101" e o cadastro pode ter "0101", "101 " ou "A-101": compara sem pontuação e sem zeros à esquerda
+const SQL_UH = "LTRIM(UPPER(REPLACE(REPLACE(REPLACE(REPLACE(RV.CODUH, ' ', ''), '-', ''), '.', ''), '/', '')), '0')";
+const normalizarUh = (uh) => String(uh).toUpperCase().replace(/[ \-./]/g, '').replace(/^0+/, '');
+
+async function buscarPorApartamento(db, apartamento, dataEvento) {
+  const achadas = await consultarReservas(db, `${SQL_UH} = ?`, [normalizarUh(apartamento)], dataEvento);
+  const exatas = achadas.filter((r) => r.coduh.toUpperCase() === apartamento);
+  return exatas.length ? exatas : achadas;
+}
+
+// Não achou: escreve no log o que existe com esse apartamento ou reserva, sem nome de hóspede,
+// para saber se foi data, status, código da UH ou cadastro sem hóspede principal
+async function registrarBuscaVazia(db, dados, dataEvento) {
+  const porReserva = !!dados.numreserva;
+  const digitado = porReserva ? dados.numreserva : dados.apartamento;
+  const nucleo = porReserva ? digitado : normalizarUh(digitado) || digitado;
+  const { rows } = await db.query(`
+    SELECT RV.CODUH, RV.NUMRESERVA, RV.STATUSRESERVA, RV.DATACHEGPREVISTA, RV.DATAPARTPREVISTA,
+           (SELECT COUNT(MH.IDHOSPEDE) FROM CM.MOVIMENTOHOSPEDES MH
+             WHERE MH.IDRESERVASFRONT = RV.IDRESERVASFRONT AND MH.PRINCIPAL = 'S') AS PRINCIPAIS
+      FROM CM.RESERVASFRONT RV
+     WHERE ${porReserva ? "TRIM(TO_CHAR(RV.NUMRESERVA))" : 'UPPER(RV.CODUH)'} LIKE ?
+     ORDER BY RV.DATAPARTPREVISTA DESC
+     OFFSET ? ROWS FETCH NEXT ? ROWS ONLY`, [`%${nucleo}%`, 0, 10], { callTimeout: CALL_TIMEOUT_MS });
+  const dia = (d) => (d instanceof Date ? d.toLocaleDateString('pt-BR') : '-');
+  const linhas = (rows || []).map((r) => `  UH "${campo(r, 'CODUH') ?? ''}", reserva ${campo(r, 'NUMRESERVA')}, status ${campo(r, 'STATUSRESERVA')}, ${dia(campo(r, 'DATACHEGPREVISTA'))} a ${dia(campo(r, 'DATAPARTPREVISTA'))}, hóspedes principais: ${campo(r, 'PRINCIPAIS')}`);
+  console.warn(`Automarcação não achou ${porReserva ? 'a reserva' : 'o apartamento'} "${digitado}" para a noite de ${dataEvento}. ${linhas.length ? 'Parecidas no cadastro:' : 'Nada parecido no cadastro.'}${linhas.map((l) => `\n${l}`).join('')}`);
+}
+
 // Identificação: número da reserva ou apartamento
 async function identificar(db, dados, dataEvento) {
   const reservas = dados.numreserva
     ? await consultarReservas(db, 'RV.NUMRESERVA = ?', [dados.numreserva], dataEvento)
-    : await consultarReservas(db, 'UPPER(TRIM(RV.CODUH)) = ?', [dados.apartamento], dataEvento);
+    : await buscarPorApartamento(db, dados.apartamento, dataEvento);
   if (!reservas.length) {
+    await registrarBuscaVazia(db, dados, dataEvento).catch((e) => console.error('Automarcação: falha ao registrar a busca vazia:', e.message));
     throw erro(404, 'Não encontramos uma reserva com esses dados para a noite do evento. Confira ou fale com o atendente.', 'RESERVA_NAO_ENCONTRADA');
   }
   if (reservas.length > 1) {

@@ -2,7 +2,7 @@
  * Automarcação de mesa pelo hóspede (sem login).
  * Fluxo: identificação, diretrizes, quantidade, área do mapa, mesa, conferência e voucher.
  */
-import { Component, ElementRef, HostListener, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
+import { ChangeDetectorRef, Component, ElementRef, HostListener, OnDestroy, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute } from '@angular/router';
@@ -40,6 +40,8 @@ export class AutomarcacaoComponent implements OnInit, OnDestroy {
   private readonly route = inject(ActivatedRoute);
   private readonly conteudo = viewChild<ElementRef<HTMLElement>>('conteudo');
   private readonly svg = viewChild<ElementRef<SVGSVGElement>>('svg');
+  private readonly video = viewChild<ElementRef<HTMLVideoElement>>('video');
+  private readonly telas = inject(ChangeDetectorRef);
 
   readonly evento: string = this.route.snapshot.data['evento'];
   readonly nomeEvento = NOMES[this.evento];
@@ -130,6 +132,13 @@ export class AutomarcacaoComponent implements OnInit, OnDestroy {
   trocarModo(modo: 'reserva' | 'apartamento'): void {
     this.modo = modo;
     this.erro.set('');
+  }
+
+  /** Toca com som: o celular só permite se o play sair do próprio toque no botão. */
+  abrirVideo(): void {
+    this.videoAberto.set(true);
+    this.telas.detectChanges();
+    this.video()?.nativeElement.play().catch(() => undefined); // sem permissão, ficam os controles do vídeo
   }
 
   identificar(): void {
