@@ -164,3 +164,17 @@ test('automarcação só encontra reservas que passam pela noite do evento', asy
   assert.equal((await buscar('104')).idreservasfront, 5); // troca de hóspede no mesmo apartamento
   await assert.rejects(buscar('105'), { code: 'RESERVA_DUPLICADA' });
 });
+
+test('apartamento é achado mesmo com zeros, espaços ou traço no cadastro', async (t) => {
+  await chamar('/integracao/carga/hospedes', { linhas: [hospede(1, { CODUH: '0101 ' }), hospede(2, { CODUH: 'A-202' }), hospede(3, { CODUH: '303' }), hospede(4, { CODUH: '0303' })] });
+  const buscar = async (apartamento) => (await identificar(getOracle(), { apartamento }, '2026-12-31')).idreservasfront;
+  assert.equal(await buscar('101'), 1);
+  assert.equal(await buscar('0101'), 1);
+  assert.equal(await buscar('A202'), 2);
+  assert.equal(await buscar('303'), 3); // o código idêntico vence o parecido
+  const avisos = t.mock.method(console, 'warn', () => {});
+  await assert.rejects(buscar('01'), { code: 'RESERVA_NAO_ENCONTRADA' }); // pedaço do código não basta
+  const texto = avisos.mock.calls[0].arguments[0];
+  assert.match(texto, /UH "0101", reserva 48001, status 1, 28\/12\/2026 a 02\/01\/2027, hóspedes principais: 1/);
+  assert.doesNotMatch(texto, /ALVES/);
+});
