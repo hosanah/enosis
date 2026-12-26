@@ -3,7 +3,7 @@ const jwt = require('jsonwebtoken');
 const rateLimit = require('express-rate-limit');
 const oracle = require('../config/oracle');
 const { getAuthDb } = require('../config/authdb');
-const { erro, getConfig, situacao, dataValida, registrarMarcacao } = require('../services/automarcacao-config');
+const { erro, getConfig, situacao, registrarMarcacao } = require('../services/automarcacao-config');
 const { identificar, buscarReservaPorId, buscarMarcacoes, consultarMesas, marcar } = require('../services/automarcacao');
 const { ocupacaoComCache, numeroDaMesa, _cache } = require('./mapa-publico');
 
@@ -64,12 +64,8 @@ function lerIdentificacao(body = {}) {
     return { numreserva };
   }
   const apartamento = texto(body.apartamento);
-  const checkin = texto(body.checkin);
-  const checkout = texto(body.checkout);
-  if (!/^[0-9A-Z /.-]{1,20}$/.test(apartamento) || !dataValida(checkin) || !dataValida(checkout)) {
-    throw erro(400, 'Informe o número da reserva, ou o apartamento com as datas de check-in e check-out.', 'DADOS_INVALIDOS');
-  }
-  return { apartamento, checkin, checkout };
+  if (!/^[0-9A-Z /.-]{1,20}$/.test(apartamento)) throw erro(400, 'Informe o número da reserva ou o apartamento.', 'DADOS_INVALIDOS');
+  return { apartamento };
 }
 
 // GET /publico/automarcacao/:evento - situação, atendente e diretrizes

@@ -55,8 +55,6 @@ export class AutomarcacaoComponent implements OnInit, OnDestroy {
   modo: 'reserva' | 'apartamento' = 'reserva';
   numreserva = '';
   apartamento = '';
-  checkin = '';
-  checkout = '';
   readonly sessao = signal<Identificacao | null>(null);
   readonly aceite = signal(false);
   readonly quantidade = signal(1);
@@ -137,15 +135,13 @@ export class AutomarcacaoComponent implements OnInit, OnDestroy {
   identificar(): void {
     if (this.ocupado()) return;
     const porReserva = this.modo === 'reserva';
-    if (porReserva ? !this.numreserva.trim() : !(this.apartamento.trim() && this.checkin && this.checkout)) {
-      this.erro.set(porReserva ? 'Digite o número da reserva.' : 'Preencha o apartamento e as duas datas.');
+    if (porReserva ? !this.numreserva.trim() : !this.apartamento.trim()) {
+      this.erro.set(porReserva ? 'Digite o número da reserva.' : 'Digite o apartamento.');
       return;
     }
     this.erro.set('');
     this.ocupado.set(true);
-    const dados = porReserva
-      ? { numreserva: this.numreserva.trim() }
-      : { apartamento: this.apartamento.trim(), checkin: this.checkin, checkout: this.checkout };
+    const dados = porReserva ? { numreserva: this.numreserva.trim() } : { apartamento: this.apartamento.trim() };
     this.api.identificar(this.evento, dados).subscribe({
       next: (s) => {
         this.ocupado.set(false);

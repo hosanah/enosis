@@ -38,8 +38,6 @@ export interface Identificacao {
 export interface DadosIdentificacao {
   numreserva?: string;
   apartamento?: string;
-  checkin?: string;
-  checkout?: string;
 }
 
 export interface ConfigAutomarcacao {

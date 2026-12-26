@@ -13,7 +13,7 @@ process.env.INTEGRACAO_CHAVE = 'chave-de-teste-com-mais-de-24';
 const { initAuthDatabase, getAuthDb } = require('../config/authdb');
 const { initAutomarcacao } = require('../services/automarcacao-config');
 const { initOracle, getOracle, closeOracle, isOracleReady } = require('../config/oracle');
-const { ocuparCadeiras } = require('../services/automarcacao');
+const { ocuparCadeiras, identificar } = require('../services/automarcacao');
 const { situacaoIntegracao } = require('../services/integracao');
 
 const hospede = (id, extra = {}) => ({
@@ -149,4 +149,18 @@ test('nova lista de hóspedes tira quem saiu, menos quem tem mesa', async () => 
   await chamar('/integracao/carga/hospedes', { linhas: [hospede(3)] });
   const { rows } = await getOracle().query('SELECT IDRESERVASFRONT AS ID FROM CM.RESERVASFRONT ORDER BY 1');
   assert.deepEqual(rows.map((r) => r.ID), [1, 3]);
+});
+
+test('automarcação só encontra reservas que passam pela noite do evento', async () => {
+  const datas = (id, uh, CHECKIN, CHECKOUT) => hospede(id, { CODUH: uh, CHECKIN, CHECKOUT });
+  await chamar('/integracao/carga/hospedes', { linhas: [
+    datas(1, '101', '2026-12-31', '2027-01-01'), datas(2, '102', '2026-12-26', '2026-12-31'), datas(3, '103', '2027-01-01', '2027-01-05'),
+    datas(4, '104', '2026-12-26', '2026-12-29'), datas(5, '104', '2026-12-29', '2027-01-03'),
+    datas(6, '105', '2026-12-28', '2027-01-02'), datas(7, '105', '2026-12-30', '2027-01-02')] });
+  const buscar = (apartamento) => identificar(getOracle(), { apartamento }, '2026-12-31');
+  assert.equal((await buscar('101')).idreservasfront, 1); // chega no dia 31
+  await assert.rejects(buscar('102'), { code: 'RESERVA_NAO_ENCONTRADA' }); // sai no dia 31
+  await assert.rejects(buscar('103'), { code: 'RESERVA_NAO_ENCONTRADA' });
+  assert.equal((await buscar('104')).idreservasfront, 5); // troca de hóspede no mesmo apartamento
+  await assert.rejects(buscar('105'), { code: 'RESERVA_DUPLICADA' });
 });
