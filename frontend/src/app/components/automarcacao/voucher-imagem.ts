@@ -1,7 +1,8 @@
 /** Voucher da automarcação como imagem, para o hóspede guardar no celular. */
-export async function imagemVoucher(mesa: number, linhas: [string, string][]): Promise<Blob> {
+export async function imagemVoucher(mesa: number, linhas: [string, string][], acesso = ''): Promise<Blob> {
   const largura = 1080;
-  const altura = 620 + linhas.length * 100;
+  const fimLinhas = 620 + linhas.length * 100;
+  const altura = fimLinhas + (acesso ? 210 : 0);
   const tela = document.createElement('canvas');
   tela.width = largura;
   tela.height = altura;
@@ -37,6 +38,20 @@ export async function imagemVoucher(mesa: number, linhas: [string, string][]): P
     fonte(700, 42);
     ctx.fillText(valor, largura - margem, y, 640);
   });
+
+  if (acesso) {
+    ctx.fillStyle = '#ffffff1f';
+    ctx.beginPath();
+    ctx.roundRect(margem - 20, fimLinhas - 40, largura - 2 * margem + 40, 180, 30);
+    ctx.fill();
+    ctx.textAlign = 'left';
+    ctx.fillStyle = '#cfe6e8';
+    fonte(400, 42);
+    ctx.fillText('Instruções de acesso', margem + 20, fimLinhas + 30);
+    ctx.fillStyle = '#fff';
+    fonte(700, 50);
+    ctx.fillText(acesso, margem + 20, fimLinhas + 100, largura - 2 * margem - 40);
+  }
 
   return new Promise((ok, falha) => tela.toBlob((b) => (b ? ok(b) : falha(new Error('imagem vazia'))), 'image/png'));
 }

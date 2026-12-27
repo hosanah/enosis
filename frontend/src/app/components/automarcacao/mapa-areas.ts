@@ -31,6 +31,49 @@ const AREAS: [nome: string, curto: string, de: number, ate: number][] = [
 ];
 const MARGEM = 17;
 
+const SPLASH = 'Entrada pelo Splash';
+const ONDAS = 'Entrada pela Piscina de Ondas';
+const ENTRADA_A = 'Entrada A (pelo Splash)';
+const ENTRADAS_B_C = 'Entradas B e C (Piscina de Ondas)';
+const ENTRADA_D = 'Entrada D (Arena)';
+
+/**
+ * Entrada de cada área, a mesma regra do voucher impresso pelo atendente. É pela área, e não pelo
+ * número da mesa, porque a numeração do voucher impresso é a do mapa anterior (ia até a mesa 394).
+ */
+const ACESSOS: Record<string, Record<string, string>> = {
+  anonovo: {
+    'Praças 1 e 2': ENTRADA_A,
+    'Praças 3 e 4': ENTRADA_A,
+    'Praças 5 e 6': ENTRADA_A,
+    'Lounge': ENTRADAS_B_C,
+    'Praça 7': ENTRADA_D,
+    'Explanada': ENTRADA_D,
+    'Praça 8': ENTRADA_D,
+    'Praça 9': ENTRADA_D
+  },
+  natal: {
+    'Praças 1 e 2': SPLASH,
+    'Praças 3 e 4': SPLASH,
+    'Praças 5 e 6': SPLASH,
+    'Lounge': ONDAS,
+    'Praça 7': ONDAS,
+    'Explanada': ONDAS,
+    'Praça 8': SPLASH,
+    'Praça 9': SPLASH
+  }
+};
+
+/** Nome da área da mesa; vazio se o número não está no mapa. */
+export function nomeDaArea(numero: number): string {
+  return AREAS.find(([, , de, ate]) => numero >= de && numero <= ate)?.[0] ?? '';
+}
+
+/** Instrução de acesso da mesa no evento; vazio se o número não está no mapa. */
+export function acessoDaMesa(evento: string, numero: number): string {
+  return ACESSOS[evento]?.[nomeDaArea(numero)] ?? '';
+}
+
 export function montarAreas(posicoes: PosicaoMesa[]): AreaMapa[] {
   return AREAS.map(([nome, curto, de, ate]) => {
     const pos = posicoes.filter((m) => m.numero >= de && m.numero <= ate);
