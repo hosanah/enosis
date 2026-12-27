@@ -9,7 +9,7 @@ import { ActivatedRoute } from '@angular/router';
 import { HttpBackend, HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { AutomarcacaoService, Identificacao, MarcacaoFeita, MesaLugares, SituacaoAutomarcacao } from '../../services/automarcacao.service';
 import { imagemVoucher, salvarImagem } from './voucher-imagem';
-import { AreaMapa, LayoutMapa, MesaPosicionada, Quadro, enquadrar, interpolar, limitar, montarAreas } from './mapa-areas';
+import { AreaMapa, LayoutMapa, MesaPosicionada, Quadro, acessoDaMesa, enquadrar, interpolar, limitar, montarAreas, nomeDaArea } from './mapa-areas';
 
 type Etapa = 'inicio' | 'identificacao' | 'diretrizes' | 'quantidade' | 'mapa' | 'revisao' | 'voucher';
 
@@ -209,7 +209,7 @@ export class AutomarcacaoComponent implements OnInit, OnDestroy {
         ['Reserva', String(r.numreserva)],
         ['Apartamento', r.coduh || 'A definir'],
         ['Hóspede', r.nome]
-      ]);
+      ], this.acesso(v.nummesa));
       await salvarImagem(imagem, `voucher-mesa-${v.nummesa}.png`);
     } catch {
       this.erro.set('Não foi possível baixar. Tire um print desta tela.');
@@ -472,7 +472,11 @@ export class AutomarcacaoComponent implements OnInit, OnDestroy {
   }
 
   areaDaMesa(numero: number): string {
-    return montarNomeArea(numero, this.areas());
+    return nomeDaArea(numero);
+  }
+
+  acesso(numero: number): string {
+    return acessoDaMesa(this.evento, numero);
   }
 
   @HostListener('window:resize')
@@ -492,8 +496,4 @@ export class AutomarcacaoComponent implements OnInit, OnDestroy {
   private mensagemErro(e: HttpErrorResponse): string {
     return e?.error?.error || 'Sem conexão com o sistema. Verifique a internet e tente de novo.';
   }
-}
-
-function montarNomeArea(numero: number, areas: AreaMapa[]): string {
-  return areas.find((a) => numero >= a.de && numero <= a.ate)?.nome ?? '';
 }

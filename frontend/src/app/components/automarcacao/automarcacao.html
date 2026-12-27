@@ -191,6 +191,9 @@
                 <div><dt>Apartamento</dt><dd>{{ sessao()!.reserva.coduh || 'A definir' }}</dd></div>
                 <div><dt>Hóspede</dt><dd>{{ sessao()!.reserva.nome }}</dd></div>
               </dl>
+              @if (acesso(v.nummesa); as entrada) {
+                <div class="acesso"><span>Instruções de acesso</span><strong>{{ entrada }}</strong></div>
+              }
             </div>
             <button type="button" class="principal baixar" (click)="baixarVoucher(v)">Baixar voucher</button>
           }
