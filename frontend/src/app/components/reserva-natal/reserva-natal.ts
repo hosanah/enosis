@@ -165,6 +165,8 @@ export class ReservaNatalComponent implements OnInit {
       });
       return;
     }
+    // Nova busca descarta a reserva anterior: sem isso, Salvar gravava a mesa nela
+    this.onLimparReserva();
     this.service.buscarReservas({ dataCheckin, dataCheckout, nome, coduh, page: 1, size: 10 }).subscribe({
       next: (res: any) => {
         this.reservas = (res.data || []).map((r: any) => ({
@@ -444,6 +446,7 @@ export class ReservaNatalComponent implements OnInit {
     this.isLoadingMarcacoesReserva = true;
     this.service.getMarcacoesPorReserva(idreservasfront).subscribe({
       next: (res) => {
+        if (this.reservaSelecionada?.id !== idreservasfront) return; // resposta atrasada de outra reserva
         this.marcacoesDaReserva = res.data || [];
       },
       error: () => {
