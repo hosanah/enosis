@@ -38,8 +38,7 @@ const ENTRADAS_B_C = 'Entradas B e C (Piscina de Ondas)';
 const ENTRADA_D = 'Entrada D (Arena)';
 
 /**
- * Entrada de cada área, a mesma regra do voucher impresso pelo atendente. É pela área, e não pelo
- * número da mesa, porque a numeração do voucher impresso é a do mapa anterior (ia até a mesa 394).
+ * Entrada de cada área, usada no voucher do autoatendimento e no impresso do Ano Novo.
  */
 const ACESSOS: Record<string, Record<string, string>> = {
   anonovo: {
@@ -64,9 +63,15 @@ const ACESSOS: Record<string, Record<string, string>> = {
   }
 };
 
+/** Área da mesa no mapa atual, com a faixa de números; undefined se o número não está no mapa. */
+export function areaPorMesa(numero: number): { nome: string; de: number; ate: number } | undefined {
+  const area = AREAS.find(([, , de, ate]) => numero >= de && numero <= ate);
+  return area && { nome: area[0], de: area[2], ate: area[3] };
+}
+
 /** Nome da área da mesa; vazio se o número não está no mapa. */
 export function nomeDaArea(numero: number): string {
-  return AREAS.find(([, , de, ate]) => numero >= de && numero <= ate)?.[0] ?? '';
+  return areaPorMesa(numero)?.nome ?? '';
 }
 
 /** Instrução de acesso da mesa no evento; vazio se o número não está no mapa. */
