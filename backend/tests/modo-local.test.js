@@ -70,6 +70,18 @@ test('integração exige a chave própria e recusa carga vazia ou inválida', as
   assert.equal((await getOracle().query('SELECT COUNT(1) AS N FROM CM.RESERVASFRONT')).rows[0].N, 2);
 });
 
+// No Oracle, cada telefone ou endereço do hóspede repete a linha da cadeira na junção. O banco local só guarda
+// um telefone, então a repetição vem de outro hóspede principal com o mesmo nome.
+test('pessoas da mesa são contadas por cadeira, mesmo com linhas repetidas do hóspede', async () => {
+  await getOracle().query("INSERT INTO CM.HOSPEDE (IDHOSPEDE, NOME, SOBRENOME) VALUES (99, 'JOÃO', 'ALVES')");
+  await getOracle().query("INSERT INTO CM.MOVIMENTOHOSPEDES (IDRESERVASFRONT, IDHOSPEDE, PRINCIPAL) VALUES (1, 99, 'S')");
+  await marcar(1, 3);
+  const { data: daMesa } = await chamar('/anonovo/mesas/1/reservas');
+  assert.deepEqual(daMesa.map((r) => [r.idreservasfront, r.quantidade]), [[1, 3]]);
+  const { data: daReserva } = await chamar('/anonovo/marcacoes/reserva/1');
+  assert.deepEqual(daReserva.map((r) => [r.nummesa, r.quantidade]), [[166, 3]]);
+});
+
 test('busca de reservas e relatórios funcionam sobre o banco local', async () => {
   assert.equal(isOracleReady(), true);
   const { data, total } = await chamar('/anonovo/reservas?nome=joão&page=1&size=1');
